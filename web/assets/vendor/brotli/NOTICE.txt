@@ -1,0 +1,5 @@
+brotli-wasm 3.0.0
+https://github.com/httptoolkit/brotli-wasm
+Apache-2.0; LICENSE included.
+sha512-YSBb8MwxqMt7QVjf0vZME6DCT3NfxfhAjo30e+qW/yUPVT15KqHRVqZTyECgtixNnu7bn3qw/PL2+cHX04NOJA==
+Local adaptation: the ESM import in index.web.js includes the .js extension for direct browser loading.

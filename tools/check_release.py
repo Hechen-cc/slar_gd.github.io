@@ -1,0 +1,55 @@
+"""Check shipped result integrity and relative paths; never train or run a predictor."""
+from pathlib import Path
+from html.parser import HTMLParser
+import hashlib
+import json
+from urllib.parse import urlsplit, unquote
+
+ROOT=Path(__file__).resolve().parents[1]
+WEB=ROOT/'web'
+
+def require(value,message):
+    if not value:raise ValueError(message)
+
+def main():
+    catalog=json.loads((WEB/'data/catalog.json').read_text(encoding='utf-8'))
+    index=json.loads((WEB/'data/full-index.json').read_text(encoding='utf-8'))
+    provenance=json.loads((WEB/'data/provenance.json').read_text(encoding='utf-8'))
+    require(index['modelBranch']=='hgb_lore_sirer_rank256','Wrong model branch')
+    require(index['candidateCount']==catalog['candidateCount']==116842258,'Wrong candidate count')
+    require(len(catalog['genes'])==8947 and len(catalog['diseases'])==len(index['files'])==13074,'Wrong catalog dimensions')
+    require(len(index['blocks'])==103,'Missing result blocks')
+    known_blocks={}
+    for block in index['blocks']:
+        path=WEB/'data'/block['file']
+        require(path.is_file(),f'Missing block: {path}')
+        require(path.stat().st_size==block['bytes'],f'Incorrect size: {path}')
+        require(hashlib.sha256(path.read_bytes()).hexdigest()==block['sha256'],f'Checksum mismatch: {path}')
+        known_blocks[block['file']]=block
+    total=0
+    for disease,record in zip(catalog['diseases'],index['files']):
+        require(disease['id']==record['disease_id'],'Disease order mismatch')
+        require(disease['fullFile']==record['file'] in known_blocks,'Wrong result block reference')
+        require(disease['candidateCount']==record['candidates'],'Wrong per-disease count')
+        require(disease['fullOffset']==record['offset'] and disease['fullLength']==record['length'],'Wrong byte range')
+        total+=record['candidates']
+    require(total==116842258,'Candidate total mismatch')
+    class Paths(HTMLParser):
+        def handle_starttag(self,tag,attrs):
+            for name,value in attrs:
+                if name not in ['src','href'] or not value or value.startswith('#'):continue
+                url=urlsplit(value)
+                if url.scheme or url.netloc:continue
+                require(not url.path.startswith('/'),'Absolute asset path breaks project Pages')
+                local=WEB/unquote(url.path)
+                require(local.exists(),f'Missing HTML resource: {value}')
+    html=(WEB/'index.html').read_text(encoding='utf-8');Paths().feed(html)
+    require('https://hechen-cc.github.io/SLAR-GDA/' in html,'Wrong canonical URL')
+    reader=(WEB/'data/read_results.py').read_text(encoding='utf-8')
+    require("DEFAULT_BASE = 'https://hechen-cc.github.io/SLAR-GDA/data/'" in reader,'Wrong reader data URL')
+    for name in ['index.html','app.js','data/read_results.py','data/README.txt']:
+        require('chatgpt.site' not in (WEB/name).read_text(encoding='utf-8'),f'Old host in {name}')
+    require(provenance['repository']=='https://github.com/Hechen-cc/SLAR-GDA','Wrong repository')
+    print(json.dumps({'blocks':len(known_blocks),'diseases':13074,'candidatePairs':total,'allBlockHashesVerified':True,'relativeAssetPathsVerified':True,'githubPagesUrl':'https://hechen-cc.github.io/SLAR-GDA/'},indent=2))
+
+if __name__=='__main__':main()

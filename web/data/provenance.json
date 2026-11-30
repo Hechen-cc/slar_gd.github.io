@@ -1,0 +1,25 @@
+{
+  "model": "SLAR_GD",
+  "model_version": "sirer-rank256-30-v1",
+  "result_branch": "hgb_lore_sirer_rank256",
+  "diseases": 13074,
+  "gene_catalog_size": 8947,
+  "candidate_pairs": 116842258,
+  "known_benchmark_associations": 130820,
+  "score_type": "saved float32 model score",
+  "rank_type": "saved original rank, not recomputed",
+  "source_artifact_hashes": {
+    "metadata.json": "ab98708687a66cf95b6421973c91825374ba8256bd187257f28c460fe38b9ac7",
+    "scores.npy": "aee7b50b5d3d09a750bf6df76298ecbaa3e962e865cc3ce554fe42f834f0e709",
+    "ranks.npy": "a3c10a620ed8c356d92522236eb8d7724dd590cf807fe9737d684f795c587b10"
+  },
+  "gene_symbols_source": "Original result metadata genes array",
+  "disease_identifiers_source": "Original result metadata diseases array",
+  "disease_names_source": "Existing project Disease Ontology snapshot and CUI name mappings; manuscript case labels retained",
+  "dataset_scope": "Precomputed full-model candidate rankings, catalogs, and download tools. Original training matrices, embeddings, statements, model weights, and private hospital data are not included.",
+  "inference_during_packaging": false,
+  "branch_ablations_included": false,
+  "score_transform": "Lossless bit-difference encoding and Brotli compression; no quantization or reranking",
+  "website": "https://hechen-cc.github.io/SLAR-GDA/",
+  "repository": "https://github.com/Hechen-cc/SLAR-GDA"
+}
