@@ -34,6 +34,18 @@ def main():
         require(disease['fullOffset']==record['offset'] and disease['fullLength']==record['length'],'Wrong byte range')
         total+=record['candidates']
     require(total==116842258,'Candidate total mismatch')
+    gene_index=json.loads((WEB/'data/gene-index.json').read_text(encoding='utf-8'))
+    require(gene_index['modelBranch']==index['modelBranch'],'Wrong reverse model branch')
+    require(gene_index['candidateCount']==total,'Reverse candidate count mismatch')
+    require([g['symbol'] for g in gene_index['genes']]==catalog['genes'],'Reverse gene catalog mismatch')
+    reverse_blocks={}
+    for block in gene_index['blocks']:
+        path=WEB/'data'/block['file']
+        require(path.is_file() and path.stat().st_size==block['bytes'],'Missing gene result block')
+        require(hashlib.sha256(path.read_bytes()).hexdigest()==block['sha256'],'Gene block checksum mismatch')
+        reverse_blocks[block['file']]=block
+    require(sum(g['candidateCount'] for g in gene_index['genes'])==total,'Reverse record total mismatch')
+    require(all(g['fullFile'] in reverse_blocks and g['fullOffset']>0 and g['fullLength']>16 for g in gene_index['genes']),'Invalid gene block references')
     class Paths(HTMLParser):
         def handle_starttag(self,tag,attrs):
             for name,value in attrs:
@@ -44,12 +56,12 @@ def main():
                 local=WEB/unquote(url.path)
                 require(local.exists(),f'Missing HTML resource: {value}')
     html=(WEB/'index.html').read_text(encoding='utf-8');Paths().feed(html)
-    require('https://hechen-cc.github.io/SLAR-GDA/' in html,'Wrong canonical URL')
+    require('https://hechen-cc.github.io/SLAR_GD/' in html,'Wrong canonical URL')
     reader=(WEB/'data/read_results.py').read_text(encoding='utf-8')
-    require("DEFAULT_BASE = 'https://hechen-cc.github.io/SLAR-GDA/data/'" in reader,'Wrong reader data URL')
+    require("DEFAULT_BASE = 'https://hechen-cc.github.io/SLAR_GD/data/'" in reader,'Wrong reader data URL')
     for name in ['index.html','app.js','data/read_results.py','data/README.txt']:
         require('chatgpt.site' not in (WEB/name).read_text(encoding='utf-8'),f'Old host in {name}')
-    require(provenance['repository']=='https://github.com/Hechen-cc/SLAR-GDA','Wrong repository')
-    print(json.dumps({'blocks':len(known_blocks),'diseases':13074,'candidatePairs':total,'allBlockHashesVerified':True,'relativeAssetPathsVerified':True,'githubPagesUrl':'https://hechen-cc.github.io/SLAR-GDA/'},indent=2))
+    require(provenance['repository']=='https://github.com/Hechen-cc/SLAR_GD','Wrong repository')
+    print(json.dumps({'diseaseBlocks':len(known_blocks),'geneBlocks':len(reverse_blocks),'diseases':13074,'genes':8947,'candidatePairs':total,'allBlockHashesVerified':True,'relativeAssetPathsVerified':True,'githubPagesUrl':'https://hechen-cc.github.io/SLAR_GD/'},indent=2))
 
 if __name__=='__main__':main()

@@ -9,11 +9,14 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=='/':
-            self.send_response(302);self.send_header('Location','/SLAR-GDA/');self.end_headers();return
-        if not path.startswith('/SLAR-GDA/'):
+            self.send_response(302);self.send_header('Location','/SLAR_GD/');self.end_headers();return
+        if not path.startswith('/SLAR_GD/'):
             self.send_error(404);return
-        self.path=self.path[len('/SLAR-GDA'):]
+        self.path=self.path[len('/SLAR_GD'):]
         super().do_GET()
 if __name__=='__main__':
-    print('Local: http://127.0.0.1:8766/SLAR-GDA/',flush=True)
-    ThreadingHTTPServer(('127.0.0.1',8766),Handler).serve_forever()
+    import argparse
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8766)
+    args=parser.parse_args()
+    print(f'Local: http://127.0.0.1:{args.port}/SLAR_GD/',flush=True)
+    ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()

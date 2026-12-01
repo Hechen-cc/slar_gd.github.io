@@ -25,242 +25,134 @@
   });
   Object.assign(I18N.en,{resultIndex:'Result file index (JSON)',geneCatalog:'Gene & disease catalog (JSON)',downloadReader:'Read and export results (Python)',dataGuide:'Data and download guide (TXT)'});
   Object.assign(I18N.zh,{resultIndex:'结果文件索引（JSON）',geneCatalog:'基因与疾病目录（JSON）',downloadReader:'读取与导出脚本（Python）',dataGuide:'数据格式与下载说明（TXT）'});
-  const initial = new URLSearchParams(location.search);
-  const state = {lang:initial.get('lang') === 'zh' ? 'zh' : 'en',limit:[20,50,100].includes(Number(initial.get('top'))) ? Number(initial.get('top')) : 20,catalog:null,byId:new Map(),current:null,rows:[],filtered:[],bucketCache:new Map(),matches:[],active:-1,request:0,loading:false,view:['table','profile','network'].includes(initial.get('view'))?initial.get('view'):'table',minScore:initial.has('min')&&Number.isFinite(Number(initial.get('min')))&&Number(initial.get('min'))>=0&&Number(initial.get('min'))<=1?Number(initial.get('min')):null,focusRange:true,selected:null,catalogPage:0};
-  Object.assign(state,{page:1,maxScore:null,rankFrom:null,rankTo:null,band:'all',lowCut:.3,highCut:.7,blockCache:new Map(),currentRaw:null});
-  function readFilters(params){
-    const score=(key)=>{const raw=params.get(key),v=Number(raw);return raw!==null&&raw!==''&&Number.isFinite(v)&&v>=0&&v<=1?v:null;};
-    const rank=key=>{const raw=params.get(key),v=Number(raw);return raw&&Number.isSafeInteger(v)&&v>=1?v:null;};
-    state.minScore=score('min');state.maxScore=score('max');
-    if(state.minScore!==null&&state.maxScore!==null&&state.minScore>state.maxScore){state.minScore=null;state.maxScore=null;}
-    state.rankFrom=rank('rankFrom');state.rankTo=rank('rankTo');
-    if(state.rankFrom!==null&&state.rankTo!==null&&state.rankFrom>state.rankTo){state.rankFrom=null;state.rankTo=null;}
-    state.lowCut=score('lowCut')??.3;state.highCut=score('highCut')??.7;
-    if(state.lowCut>=state.highCut){state.lowCut=.3;state.highCut=.7;}
-    state.band=['high','medium','low'].includes(params.get('band'))?params.get('band'):'all';state.page=rank('page')||1;
+
+  // Bidirectional explorer: both directions use the same frozen pair scores.
+  Object.assign(I18N.en,{geneResultIndex:'Gene result index (JSON)',modeDisease:'Disease',modeGene:'Gene',viewProfile:'Score distribution',scoreLandscape:'MODEL SCORE DISTRIBUTION',rankedScores:'Where candidate scores are concentrated',scoreChartCaption:'Each bar counts candidates in a model-score interval. Hover or focus a bar to see its count and percentage.',fitRange:'Fit score range',logCounts:'Log count scale',browseCatalog:'Browse disease catalog',dataLibraryText:'Download all 116,842,258 original pair scores. Query by disease or gene, or use the Python reader for bulk exports.',aboutDataText:'The explorer provides the full model’s 116,842,258 saved candidate scores. Search by disease to rank genes, or by gene to browse diseases ordered by the same original pair scores. Benchmark-known associations remain excluded.',aboutScoresText:'Scores are the original float32 model outputs. Gene searches order diseases by these saved scores; this browsing view does not recalibrate scores across diseases. Scores are not validated probabilities of causation.',aboutUseText:'Choose Disease or Gene beside the search box, then search the matching catalog. Filter the complete list by candidate, score group, score range or rank. Page sizes affect display only; CSV exports include all matching pages.',heroFirst:'Explore genes and diseases.',heroSecond:'Follow the evidence.',heroText:'Search in either direction. Explore complete model rankings, score distributions, and candidate associations.',filterScope:'Filters apply to the complete candidate list. Scores stay unchanged; displayed ranks refer to the selected query direction.',snapshotCaption:'Candidate counts across model-score intervals.',scoreAtGlance:'Score distribution',originalRanks:'Ranks within this query',fromRank:'From query rank',toRank:'To query rank'});
+  Object.assign(I18N.zh,{geneResultIndex:'基因方向结果索引（JSON）',modeDisease:'疾病',modeGene:'基因',viewProfile:'分数分布',scoreLandscape:'模型分数分布',rankedScores:'候选分数集中在哪里',scoreChartCaption:'每根柱表示一个分数区间内的候选数量。悬停或聚焦柱形可查看数量与占比。',fitRange:'适配分数范围',logCounts:'对数数量刻度',dataLibraryText:'全部116,842,258条原始候选评分均可下载。支持按疾病或基因查询，也可使用Python脚本批量导出。',aboutDataText:'平台提供完整模型保存的116,842,258条候选评分。按疾病查询时展示候选基因；按基因查询时，用同一组原始评分对候选疾病排序。两种查询均保留原有的基准已知关联过滤。',aboutScoresText:'分数沿用原始float32模型输出。基因查询按这些分数浏览候选疾病，没有对不同疾病间的分数重新校准。模型分数不代表已验证的致病概率。',aboutUseText:'在搜索框旁选择“疾病”或“基因”，按相应目录检索。可按候选名称、评分分组、分数范围或排名筛选完整列表；每页条数仅影响显示，CSV包含所有分页的匹配结果。',heroFirst:'探索基因与疾病。',heroSecond:'双向查询，看见关联。',heroText:'按疾病寻找候选基因，或按基因浏览候选疾病。查看完整排名、分数分布与预测关联。',filterScope:'筛选作用于完整候选列表。模型分数不变，显示名次对应当前查询方向。',snapshotCaption:'各模型分数区间中的候选数量。',scoreAtGlance:'分数分布概览',originalRanks:'当前查询方向下的名次',fromRank:'查询排名起点',toRank:'查询排名终点'});
+  const MODE_TEXT={
+    disease:{en:{searchLabel:'Disease name or CUI',searchPlaceholder:'Search a disease name or CUI, e.g. lung cancer',browseCatalog:'Browse disease catalog',diseaseCatalog:'DISEASE CATALOG',rankedCandidates:'CANDIDATE GENES',filterGene:'Filter by gene symbol',filterLabel:'Filter candidates by gene symbol',geneSymbol:'Gene symbol',tableCaption:'Candidate genes ranked by their saved model scores',withinDisease:'For the selected disease',downloadFull:'Download full gene ranking',diseaseRecord:'Disease record',networkCaption:'The selected disease and up to 20 matching candidate genes (10 on small screens). Links represent model predictions.',selectedDisease:'Selected disease',diseaseGeneMap:'Disease–candidate gene map',noDisease:'No matching diseases. Try a name, alias or CUI.',noDiseaseSubmit:'No matching disease was found. Select a suggestion or enter a CUI.',copyCui:'Copy disease CUI',queryDescription:'Candidate genes · known benchmark associations excluded'},zh:{searchLabel:'疾病名称或CUI',searchPlaceholder:'输入疾病名称或CUI，例如：肺癌、lung cancer',browseCatalog:'浏览疾病目录',diseaseCatalog:'疾病目录',rankedCandidates:'候选基因排名',filterGene:'按基因符号筛选',filterLabel:'按基因符号筛选候选',geneSymbol:'基因符号',tableCaption:'按原始模型评分展示候选基因',withinDisease:'当前疾病对应的候选评分',downloadFull:'下载完整基因排名 CSV',diseaseRecord:'疾病记录',networkCaption:'展示当前疾病与最多20个匹配候选基因（小屏10个）。连边表示模型预测的关联。',selectedDisease:'当前疾病',diseaseGeneMap:'疾病与候选基因',noDisease:'未找到匹配疾病，请尝试名称、别名或CUI。',noDiseaseSubmit:'未找到匹配疾病，请从建议列表选择或输入完整CUI。',copyCui:'复制疾病CUI',queryDescription:'候选基因排名 · 已排除基准已知关联'}},
+    gene:{en:{searchLabel:'Gene symbol',searchPlaceholder:'Search a gene symbol, e.g. TP53 or BRCA1',browseCatalog:'Browse gene catalog',diseaseCatalog:'GENE CATALOG',rankedCandidates:'CANDIDATE DISEASES',filterGene:'Filter by disease name or CUI',filterLabel:'Filter candidates by disease name or CUI',geneSymbol:'Disease / CUI',tableCaption:'Candidate diseases ordered by original pair scores',withinDisease:'For the selected gene',downloadFull:'Download full disease ranking',downloadText:'Export every matching candidate disease, or the complete ranking for this gene. Downloads include all pages.',diseaseRecord:'Gene record',networkCaption:'The selected gene and up to 20 matching candidate diseases (10 on small screens). Links represent model predictions.',selectedDisease:'Selected gene',diseaseGeneMap:'Gene–candidate disease map',noDisease:'No matching genes. Try an official gene symbol.',noDiseaseSubmit:'No matching gene was found. Select a symbol from the gene catalog.',copyCui:'Copy gene symbol',queryDescription:'Candidate diseases · ordered by original model score',caseDescription:'Candidate diseases · ordered by original model score',scoreTip:'Original pair score; diseases are ordered by this score.',noGene:'No diseases match the current filters.',tryExample:'Try a gene',networkCaptionShort:'Candidate diseases'},zh:{searchLabel:'基因符号',searchPlaceholder:'输入基因符号，例如：TP53、BRCA1',browseCatalog:'浏览基因目录',diseaseCatalog:'基因目录',rankedCandidates:'候选疾病排名',filterGene:'按疾病名称或CUI筛选',filterLabel:'按疾病名称或CUI筛选候选',geneSymbol:'疾病名称 / CUI',tableCaption:'按原始候选对评分展示候选疾病',withinDisease:'当前基因对应的候选评分',downloadFull:'下载完整疾病排名 CSV',downloadText:'导出全部匹配的候选疾病，或该基因的完整排名。下载包含所有分页。',diseaseRecord:'基因记录',networkCaption:'展示当前基因与最多20个匹配候选疾病（小屏10个）。连边表示模型预测的关联。',selectedDisease:'当前基因',diseaseGeneMap:'基因与候选疾病',noDisease:'未找到匹配基因，请尝试官方基因符号。',noDiseaseSubmit:'未找到匹配基因，请从基因目录中选择。',copyCui:'复制基因符号',queryDescription:'候选疾病排名 · 按原始模型评分排序',caseDescription:'候选疾病排名 · 按原始模型评分排序',scoreTip:'原始候选对评分；候选疾病按此分数排序。',noGene:'没有符合当前筛选条件的疾病。',tryExample:'试试基因',networkCaptionShort:'候选疾病'}}
+  };
+  const initial=new URLSearchParams(location.search);
+  const state={lang:initial.get('lang')==='zh'?'zh':'en',mode:initial.get('mode')==='gene'?'gene':'disease',limit:20,view:'table',catalog:null,genes:[],diseases:new Map(),geneMap:new Map(),current:null,rows:[],filtered:[],selected:null,loading:false,request:0,matches:[],active:-1,page:1,catalogPage:0,bucketCache:new Map(),blockCache:new Map(),focusRange:false,logCounts:true,lastQuery:{disease:'C0007120',gene:'TP53'}};
+  const t=key=>MODE_TEXT[state.mode][state.lang][key]??I18N[state.lang][key];
+  const normalized=s=>String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\u3400-\u9fff]+/g,' ').trim();
+  const displayName=d=>state.lang==='zh'&&d.case?({C0007120:'肺癌',C0038356:'胃癌',C2239176:'肝癌'}[d.id]||d.name):d.name;
+  const candidateName=r=>r.disease?displayName(r.disease):r.symbol;
+  const currentMap=()=>state.mode==='gene'?state.geneMap:state.diseases;
+  const currentCatalog=()=>state.mode==='gene'?state.genes:state.catalog.diseases;
+  let toastTimer,resizeTimer;
+  function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,3200);}
+  function readFilters(p){
+    const num=(key,min,max)=>{const s=p.get(key),n=Number(s);return s!==null&&s!==''&&Number.isFinite(n)&&n>=min&&n<=max?n:null;};
+    state.minScore=num('min',0,1);state.maxScore=num('max',0,1);state.rankFrom=num('rankFrom',1,13074);state.rankTo=num('rankTo',1,13074);
+    if(state.minScore!==null&&state.maxScore!==null&&state.minScore>state.maxScore)state.minScore=state.maxScore=null;
+    if(state.rankFrom!==null&&state.rankTo!==null&&state.rankFrom>state.rankTo)state.rankFrom=state.rankTo=null;
+    state.lowCut=num('lowCut',0,1)??.3;state.highCut=num('highCut',0,1)??.7;if(state.lowCut>=state.highCut){state.lowCut=.3;state.highCut=.7;}
+    state.band=['high','medium','low'].includes(p.get('band'))?p.get('band'):'all';state.page=Math.floor(num('page',1,1000000)||1);
+    state.limit=[20,50,100].includes(Number(p.get('top')))?Number(p.get('top')):20;
+    state.view=['table','profile','network'].includes(p.get('view'))?p.get('view'):'table';
   }
-  function fillFilterInputs(){for(const [id,key] of [['min-score','minScore'],['max-score','maxScore'],['rank-from','rankFrom'],['rank-to','rankTo'],['low-cut','lowCut'],['high-cut','highCut']])$(id).value=state[key]??'';}
-  function bandOf(row){return row.value>=state.highCut?'high':row.value>=state.lowCut?'medium':'low';}
-  function resetFilters(){state.minScore=null;state.maxScore=null;state.rankFrom=null;state.rankTo=null;state.band='all';state.lowCut=.3;state.highCut=.7;state.page=1;$('gene-filter').value='';fillFilterInputs();$('advanced-error').textContent='';document.querySelectorAll('.advanced-inputs input').forEach(el=>el.removeAttribute('aria-invalid'));}
   readFilters(initial);
-  let toastTimer;
-  const t = key => I18N[state.lang][key];
-  const normalized = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9\u3400-\u9fff]+/g,' ').trim();
-  const displayName = d => state.lang === 'zh' && d.case ? ({C0007120:'肺癌',C0038356:'胃癌',C2239176:'肝癌'}[d.id] || d.name) : d.name;
-  function toast(message) { clearTimeout(toastTimer); $('toast').textContent=message; $('toast').hidden=false; toastTimer=setTimeout(()=>{$('toast').hidden=true;},3200); }
-  function translate() {
-    document.documentElement.lang=state.lang === 'zh' ? 'zh-CN' : 'en';
-    document.querySelectorAll('[data-i18n]').forEach(el=>{const value=t(el.dataset.i18n);if(typeof value === 'string')el.textContent=value;});
+  function fillFilterInputs(){for(const [id,key] of [['min-score','minScore'],['max-score','maxScore'],['rank-from','rankFrom'],['rank-to','rankTo'],['low-cut','lowCut'],['high-cut','highCut']])$(id).value=state[key]??'';}
+  function resetFilters(){Object.assign(state,{minScore:null,maxScore:null,rankFrom:null,rankTo:null,band:'all',lowCut:.3,highCut:.7,page:1});$('gene-filter').value='';fillFilterInputs();$('advanced-error').textContent='';document.querySelectorAll('.advanced-inputs input').forEach(el=>el.removeAttribute('aria-invalid'));}
+  function bandOf(r){return r.value>=state.highCut?'high':r.value>=state.lowCut?'medium':'low';}
+  function translate(){
+    document.documentElement.lang=state.lang==='zh'?'zh-CN':'en';document.body.dataset.mode=state.mode;
+    document.querySelectorAll('[data-i18n]').forEach(el=>{const v=t(el.dataset.i18n);if(typeof v==='string')el.textContent=v;});
     document.querySelectorAll('[data-placeholder]').forEach(el=>el.placeholder=t(el.dataset.placeholder));
-    $('language-button').textContent=state.lang === 'zh' ? 'EN' : '中文';
-    $('language-button').setAttribute('aria-label',state.lang === 'zh' ? 'Switch to English' : '切换为中文');
-    $('copy-cui').title=t('copyCui'); $('close-dialog').setAttribute('aria-label',t('close'));
-    $('gene-filter').setAttribute('aria-label',t('filterLabel')); $('score-help').setAttribute('aria-label',t('aboutScores'));
-    document.querySelectorAll('[data-limit]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.limit)===state.limit)));
-    refreshViewUi();
-    if(state.current){renderHeading();renderRows();}
-    if($('catalog-dialog').open)renderCatalog();
+    $('language-button').textContent=state.lang==='zh'?'EN':'中文';$('copy-cui').title=t('copyCui');$('gene-filter').setAttribute('aria-label',t('filterLabel'));
+    document.querySelectorAll('[data-search-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.searchMode===state.mode)));
+    const examples=document.querySelector('.examples');examples.replaceChildren();const title=document.createElement('span');title.textContent=t('tryExample');examples.append(title);
+    const items=state.mode==='gene'?[['TP53','TP53'],['BRCA1','BRCA1'],['EGFR','EGFR']]:[['C0007120',t('lung')],['C0038356',t('gastric')],['C2239176',t('liver')]];
+    for(const [id,label] of items){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.example=id;b.onclick=()=>{resetFilters();selectEntity(state.mode,id,true);};examples.append(b);}
+    refreshViewUi();if(state.current){renderHeading();renderRows();}if($('catalog-dialog').open)renderCatalog();
   }
   function syncUrl(push=false){
-    if(!state.current)return;
-    const url=new URL(location.href);url.search='';url.searchParams.set('disease',state.current.id);url.searchParams.set('top',String(state.limit));
-    if(state.lang==='zh')url.searchParams.set('lang','zh');
-    if(state.view!=='table')url.searchParams.set('view',state.view);
-    if(state.minScore!==null)url.searchParams.set('min',String(state.minScore));
-    if(state.maxScore!==null)url.searchParams.set('max',String(state.maxScore));
-    if(state.rankFrom!==null)url.searchParams.set('rankFrom',String(state.rankFrom));
-    if(state.rankTo!==null)url.searchParams.set('rankTo',String(state.rankTo));
-    if(state.band!=='all')url.searchParams.set('band',state.band);
-    if(state.lowCut!==.3)url.searchParams.set('lowCut',String(state.lowCut));
-    if(state.highCut!==.7)url.searchParams.set('highCut',String(state.highCut));
-    if(state.page>1)url.searchParams.set('page',String(state.page));
-    if($('gene-filter').value.trim())url.searchParams.set('gene',$('gene-filter').value.trim());
-    if(url.href!==location.href)history[push?'pushState':'replaceState']({},'',url);
+    if(!state.current)return;const u=new URL(location.href);u.search='';
+    if(state.mode==='gene'){u.searchParams.set('mode','gene');u.searchParams.set('query',state.current.id);}else u.searchParams.set('disease',state.current.id);
+    u.searchParams.set('top',String(state.limit));if(state.lang==='zh')u.searchParams.set('lang','zh');if(state.view!=='table')u.searchParams.set('view',state.view);
+    for(const [key,value] of [['min',state.minScore],['max',state.maxScore],['rankFrom',state.rankFrom],['rankTo',state.rankTo]])if(value!==null)u.searchParams.set(key,String(value));
+    if(state.band!=='all')u.searchParams.set('band',state.band);if(state.lowCut!==.3)u.searchParams.set('lowCut',state.lowCut);if(state.highCut!==.7)u.searchParams.set('highCut',state.highCut);if(state.page>1)u.searchParams.set('page',state.page);if($('gene-filter').value.trim())u.searchParams.set('filter',$('gene-filter').value.trim());
+    if(u.href!==location.href)history[push?'pushState':'replaceState']({},'',u);
   }
-  function hideSuggestions(){ $('search-options').hidden=true;$('disease-search').setAttribute('aria-expanded','false');$('disease-search').removeAttribute('aria-activedescendant');state.active=-1; }
+  function hideSuggestions(){$('search-options').hidden=true;$('disease-search').setAttribute('aria-expanded','false');$('disease-search').removeAttribute('aria-activedescendant');state.active=-1;}
   function findMatches(query){
-    const q=normalized(query);if(!q || !state.catalog)return [];
-    return state.catalog.diseases.map(d=>({d,score:d.id.toLowerCase()===q ? 0 : d._name===q ? 1 : d._aliases.includes(q) ? 2 : d._name.startsWith(q) ? 3 : d._search.includes(q) ? 4 : 99})).filter(x=>x.score<99).sort((a,b)=>a.score-b.score || a.d.name.localeCompare(b.d.name)).slice(0,8).map(x=>x.d);
+    const q=normalized(query);if(!q||!state.catalog)return [];
+    return currentCatalog().map(d=>({d,score:normalized(d.id)===q?0:d._name===q?1:d._aliases.includes(q)?2:d._name.startsWith(q)?3:d._search.includes(q)?4:99})).filter(x=>x.score<99).sort((a,b)=>a.score-b.score||a.d.name.localeCompare(b.d.name)).slice(0,8).map(x=>x.d);
   }
   function showSuggestions(){
-    const input=$('disease-search');const query=input.value.trim();
-    if(!query){hideSuggestions();return;}
-    state.matches=findMatches(query);state.active=-1;
-    const list=$('search-options');list.replaceChildren();
-    if(!state.matches.length){const p=document.createElement('div');p.className='search-no-match';p.textContent=t('noDisease');list.append(p);}
-    for(const [i,d] of state.matches.entries()){
-      const option=document.createElement('div');option.className='search-option';option.id=`disease-option-${i}`;option.setAttribute('role','option');option.setAttribute('aria-selected','false');
-      const label=document.createElement('div');const name=document.createElement('strong');name.textContent=displayName(d);label.append(name);
-      const matchedAlias=d.aliases.find(a=>normalized(a).includes(normalized(query)) && normalized(a)!==d._name);
-      if(matchedAlias){const alias=document.createElement('small');alias.textContent=matchedAlias;label.append(alias);}
-      const code=document.createElement('code');code.textContent=d.id;option.append(label,code);
-      option.addEventListener('mousedown',e=>e.preventDefault());option.addEventListener('click',()=>{hideSuggestions();state.page=1;selectDisease(d.id,true);});list.append(option);
-    }
+    const input=$('disease-search'),query=input.value.trim();if(!query){hideSuggestions();return;}state.matches=findMatches(query);state.active=-1;
+    const list=$('search-options');list.replaceChildren();if(!state.matches.length){const p=document.createElement('p');p.className='search-no-match';p.textContent=t('noDisease');list.append(p);}
+    state.matches.forEach((d,i)=>{const b=document.createElement('div');b.className='search-option';b.id='entity-option-'+i;b.setAttribute('role','option');b.setAttribute('aria-selected','false');const name=document.createElement('strong');name.textContent=displayName(d);const code=document.createElement('code');code.textContent=state.mode==='gene'?(state.lang==='zh'?'基因':'Gene'):d.id;b.append(name,code);b.onmousedown=e=>e.preventDefault();b.onclick=()=>{state.page=1;selectEntity(state.mode,d.id,true);};list.append(b);});
     list.hidden=false;input.setAttribute('aria-expanded','true');
   }
-  function moveActive(direction){
-    if($('search-options').hidden)showSuggestions();if(!state.matches.length)return;
-    state.active=state.active<0 ? (direction>0?0:state.matches.length-1) : (state.active+direction+state.matches.length)%state.matches.length;
-    document.querySelectorAll('.search-option').forEach((el,i)=>el.setAttribute('aria-selected',String(i===state.active)));
-    const el=$(`disease-option-${state.active}`);$('disease-search').setAttribute('aria-activedescendant',el.id);el.scrollIntoView({block:'nearest'});
-  }
+  function moveActive(direction){if($('search-options').hidden)showSuggestions();if(!state.matches.length)return;state.active=state.active<0?(direction>0?0:state.matches.length-1):(state.active+direction+state.matches.length)%state.matches.length;document.querySelectorAll('.search-option').forEach((el,i)=>el.setAttribute('aria-selected',String(i===state.active)));const el=$('entity-option-'+state.active);$('disease-search').setAttribute('aria-activedescendant',el.id);el.scrollIntoView({block:'nearest'});}
+  function geneUrl(symbol){return 'https://www.ncbi.nlm.nih.gov/gene/?term='+encodeURIComponent(symbol+'[Gene Name] AND Homo sapiens[Organism]');}
+  function diseaseUrl(id){return 'https://www.ncbi.nlm.nih.gov/medgen/?term='+encodeURIComponent(id);}
   function renderHeading(){
-    const d=state.current;$('result-title').textContent=displayName(d);$('copy-cui').hidden=false;$('copy-cui').textContent=d.id;
-    $('result-description').textContent=t(d.case?'caseDescription':'queryDescription');
-    $('medgen-link').href=`https://www.ncbi.nlm.nih.gov/medgen/?term=${encodeURIComponent(d.id)}`;
-    $('name-detail').textContent=d.ontologyName ? t('ontology')+d.ontologyName : t('searchHint');
-    document.title=`${displayName(d)} · SLAR_GD`;
+    const d=state.current;$('result-title').textContent=displayName(d);$('copy-cui').hidden=false;$('copy-cui').textContent=d.id;$('result-description').textContent=t(d.case?'caseDescription':'queryDescription');
+    $('medgen-link').href=state.mode==='gene'?geneUrl(d.id):diseaseUrl(d.id);$('medgen-link').textContent=state.mode==='gene'?'NCBI Gene':'NCBI MedGen';$('name-detail').textContent=d.ontologyName?t('ontology')+d.ontologyName:'';document.title=displayName(d)+' · SLAR_GD';
   }
-  function createResourceLink(text,href,label){const a=document.createElement('a');a.className='resource-link';a.textContent=text;a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.setAttribute('aria-label',label);return a;}
+  function resource(text,href){const a=document.createElement('a');a.className='resource-link';a.textContent=text;a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;}
+  function pair(r){return state.mode==='gene'?{gene:state.current.id,disease:r.disease,rank:r.diseaseRank}:{gene:r.symbol,disease:state.current,rank:r.rank};}
+  function annotation(r){const p=pair(r);return p.disease.id==='C2239176'&&p.gene==='FPEVF'?'Discontinued FPEVF record replaced by DEPDC5; baseline known; original rank retained':'';}
   function renderRows(){
-    if(!state.current || state.loading)return;
-    const query=$('gene-filter').value.trim().toUpperCase();
-    const base=state.rows.filter(r=>r.symbol.toUpperCase().includes(query)&&(state.minScore===null||r.value>=state.minScore)&&(state.maxScore===null||r.value<=state.maxScore)&&(state.rankFrom===null||r.rank>=state.rankFrom)&&(state.rankTo===null||r.rank<=state.rankTo));
-    const counts={all:base.length,high:0,medium:0,low:0};for(const r of base)counts[bandOf(r)]++;
-    for(const [key,n] of Object.entries(counts))$('band-count-'+key).textContent=n.toLocaleString();
-    $('band-rule-high').textContent=`≥ ${state.highCut}`;$('band-rule-medium').textContent=`${state.lowCut} ≤ score < ${state.highCut}`;$('band-rule-low').textContent=`< ${state.lowCut}`;
-    document.querySelectorAll('[data-band]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.band===state.band)));
-    state.filtered=state.band==='all'?base:base.filter(r=>bandOf(r)===state.band);
-    const pages=Math.max(1,Math.ceil(state.filtered.length/state.limit));state.page=Math.min(pages,Math.max(1,state.page));
-    const start=(state.page-1)*state.limit, pageRows=state.filtered.slice(start,start+state.limit);
-    const tbody=$('ranking-body');const fragment=document.createDocumentFragment();
-    for(const row of pageRows){
-      const tr=document.createElement('tr');tr.dataset.rank=String(row.rank);tr.dataset.gene=row.symbol;tr.dataset.score=row.score;
-      const rank=document.createElement('td');const rankNumber=document.createElement('span');rankNumber.className='rank-number'+(row.rank<=3?' rank-leading':'');rankNumber.textContent=String(row.rank);rank.append(rankNumber);
-      const gene=document.createElement('td');const symbol=document.createElement('a');symbol.className='gene-name';symbol.textContent=row.symbol;symbol.href=`https://www.ncbi.nlm.nih.gov/gene/?term=${encodeURIComponent(row.symbol+'[Gene Name] AND Homo sapiens[Organism]')}`;symbol.target='_blank';symbol.rel='noopener noreferrer';symbol.setAttribute('aria-label',t('geneLink')(row.symbol));gene.append(symbol);
-      if(state.current.id==='C2239176' && row.symbol==='FPEVF'){const note=document.createElement('span');note.className='gene-note';note.textContent=t('identityNote');note.title=t('identityDetails');gene.append(note);}
-      const score=document.createElement('td');const wrap=document.createElement('div');wrap.className='score-wrap';const value=document.createElement('span');value.className='score-value';value.textContent=Number(row.score).toFixed(6);value.title=row.score+' · '+t('scoreTip');const track=document.createElement('span');track.className='score-track';track.setAttribute('aria-hidden','true');const fill=document.createElement('i');fill.style.width=(Number(row.score)*100)+'%';track.append(fill);wrap.append(value,track);score.append(wrap);
-      const resources=document.createElement('td');const links=document.createElement('div');links.className='row-resources';
-      links.append(createResourceLink('Gene',symbol.href,t('geneLink')(row.symbol)),createResourceLink('PubMed',`https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(row.symbol+' AND '+state.current.name)}`,t('pubmedLink')(row.symbol)));resources.append(links);
-      const band=document.createElement('td');const badge=document.createElement('span');badge.className='score-band '+bandOf(row);badge.textContent=t('band'+({high:'High',medium:'Medium',low:'Low'}[bandOf(row)]));band.append(badge);
-      tr.append(rank,gene,score,band,resources);fragment.append(tr);
+    if(!state.current||state.loading)return;const query=normalized($('gene-filter').value);
+    const base=state.rows.filter(r=>(!query||normalized([r.symbol,r.id||'',...(r.disease?.aliases||[])].join(' ')).includes(query))&&(state.minScore===null||r.value>=state.minScore)&&(state.maxScore===null||r.value<=state.maxScore)&&(state.rankFrom===null||r.rank>=state.rankFrom)&&(state.rankTo===null||r.rank<=state.rankTo));
+    const counts={all:base.length,high:0,medium:0,low:0};base.forEach(r=>counts[bandOf(r)]++);for(const [k,n] of Object.entries(counts))$('band-count-'+k).textContent=n.toLocaleString();
+    $('band-rule-high').textContent='≥ '+state.highCut;$('band-rule-medium').textContent=state.lowCut+' ≤ score < '+state.highCut;$('band-rule-low').textContent='< '+state.lowCut;document.querySelectorAll('[data-band]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.band===state.band)));
+    state.filtered=state.band==='all'?base:base.filter(r=>bandOf(r)===state.band);const pages=Math.max(1,Math.ceil(state.filtered.length/state.limit));state.page=Math.min(pages,Math.max(1,state.page));const start=(state.page-1)*state.limit,frag=document.createDocumentFragment();
+    for(const r of state.filtered.slice(start,start+state.limit)){
+      const tr=document.createElement('tr');Object.assign(tr.dataset,{rank:String(r.rank),gene:r.symbol,score:r.score,entity:r.id||r.symbol});const rank=document.createElement('td');const number=document.createElement('span');number.className='rank-number'+(r.rank<=3?' rank-leading':'');number.textContent=r.rank;rank.append(number);
+      const name=document.createElement('td'),link=resource(candidateName(r),state.mode==='gene'?diseaseUrl(r.id):geneUrl(r.symbol));link.className='gene-name';name.append(link);if(r.id){const sub=document.createElement('small');sub.className='candidate-cui';sub.textContent=r.id;sub.title=(state.lang==='zh'?'该基因在此疾病原排名：':'Original gene rank within this disease: ')+r.diseaseRank;name.append(sub);}if(annotation(r)){const note=document.createElement('span');note.className='gene-note';note.textContent=t('identityNote');name.append(note);}
+      const score=document.createElement('td'),wrap=document.createElement('div'),value=document.createElement('span');wrap.className='score-wrap';value.className='score-value';value.textContent=r.value.toFixed(6);value.title=r.score;const track=document.createElement('span');track.className='score-track';const fill=document.createElement('i');fill.style.width=r.value*100+'%';track.append(fill);wrap.append(value,track);score.append(wrap);
+      const band=document.createElement('td'),badge=document.createElement('span');badge.className='score-band '+bandOf(r);badge.textContent=t('band'+{high:'High',medium:'Medium',low:'Low'}[bandOf(r)]);band.append(badge);
+      const more=document.createElement('td'),links=document.createElement('div');links.className='row-resources';const p=pair(r);links.append(resource(state.mode==='gene'?'MedGen':'Gene',link.href),resource('PubMed','https://pubmed.ncbi.nlm.nih.gov/?term='+encodeURIComponent(p.gene+' AND '+p.disease.name)));more.append(links);tr.append(rank,name,score,band,more);frag.append(tr);
     }
-    tbody.replaceChildren(fragment);$('table-message').hidden=true;$('empty-state').hidden=state.filtered.length>0;
-    $('row-count').textContent=t('rows')(state.filtered.length?start+1:0,Math.min(start+state.limit,state.filtered.length),state.filtered.length,state.rows.length);$('page-number').value=state.page;$('page-number').max=pages;$('page-total').textContent='/ '+pages;$('results-prev').disabled=state.page===1;$('results-next').disabled=state.page>=pages;$('download-count').textContent=t('downloadRows')(state.filtered.length);
-    $('download-button').disabled=!state.filtered.length;$('download-full').disabled=false;$('download-raw').hidden=false;$('download-raw').href='./data/'+state.current.fullFile;$('share-button').disabled=false;
-    updateSummary();updateSelection();renderVisuals();
-    document.querySelectorAll('[data-limit]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.limit)===state.limit)));
+    $('ranking-body').replaceChildren(frag);$('table-message').hidden=true;$('empty-state').hidden=!!state.filtered.length;$('row-count').textContent=t('rows')(state.filtered.length?start+1:0,Math.min(start+state.limit,state.filtered.length),state.filtered.length,state.rows.length);$('page-number').value=state.page;$('page-number').max=pages;$('page-total').textContent='/ '+pages;$('results-prev').disabled=state.page===1;$('results-next').disabled=state.page>=pages;
+    $('download-button').disabled=!state.filtered.length;$('download-full').disabled=false;$('download-raw').hidden=false;$('share-button').disabled=false;$('download-count').textContent=t('downloadRows')(state.filtered.length);
+    document.querySelectorAll('[data-limit]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.limit)===state.limit)));$('summary-count').textContent=state.filtered.length.toLocaleString();$('summary-max').textContent=state.filtered.length?state.filtered[0].value.toFixed(6):'—';$('summary-range').textContent=state.filtered.length?state.filtered.at(-1).value.toFixed(6)+' – '+state.filtered[0].value.toFixed(6):'—';updateSelection();renderVisuals();
   }
-  async function selectDisease(id,push=false){
-    const d=state.byId.get(String(id).toUpperCase());
-    if(!d){$('search-feedback').textContent=t('noDiseaseSubmit');return;}
-    const request=++state.request;state.loading=true;state.current=null;state.rows=[];state.filtered=[];state.selected=null;$('selection-panel').hidden=true;['score-chart','bar-chart','network-chart','mini-score-chart'].forEach(id=>$(id).replaceChildren());['summary-count','summary-max','summary-range'].forEach(id=>$(id).textContent='—');$('download-count').textContent='';$('name-detail').textContent='';$('results').setAttribute('aria-busy','true');$('download-button').disabled=true;$('download-full').disabled=true;$('download-raw').hidden=true;$('results-prev').disabled=true;$('results-next').disabled=true;$('share-button').disabled=true;$('ranking-body').replaceChildren();$('empty-state').hidden=true;$('row-count').textContent='';$('table-message').hidden=false;$('table-message').textContent=t('loading');$('result-title').textContent=displayName(d);$('copy-cui').hidden=true;$('result-description').textContent='';$('search-feedback').textContent='';hideSuggestions();
+  async function selectEntity(mode,id,push=false){
+    state.mode=mode;const d=currentMap().get(String(id).toUpperCase());if(!d){$('search-feedback').textContent=t('noDiseaseSubmit');return;}
+    const request=++state.request;Object.assign(state,{loading:true,current:null,rows:[],filtered:[],selected:null,currentRaw:null});translate();$('disease-search').value=displayName(d);$('selection-panel').hidden=true;['score-chart','bar-chart','network-chart','mini-score-chart','distribution-summary'].forEach(id=>$(id).replaceChildren());['summary-count','summary-max','summary-range'].forEach(id=>$(id).textContent='—');$('results').setAttribute('aria-busy','true');['download-button','download-full','share-button','results-prev','results-next'].forEach(id=>$(id).disabled=true);$('download-raw').hidden=true;$('ranking-body').replaceChildren();$('empty-state').hidden=true;$('table-message').hidden=false;$('table-message').textContent=t('loading');$('result-title').textContent=displayName(d);$('copy-cui').hidden=true;$('result-description').textContent='';$('search-feedback').textContent='';hideSuggestions();
     try{
-      let promise=state.bucketCache.get(d.id);
-      if(!promise){
-        let block=state.blockCache.get(d.fullFile);
-        if(!block){block=fetch('./data/'+d.fullFile).then(r=>{if(!r.ok)throw new Error('ranking HTTP '+r.status);return r.arrayBuffer();}).then(window.SlarData.unpackBlock);state.blockCache.set(d.fullFile,block);block.catch(()=>state.blockCache.delete(d.fullFile));if(state.blockCache.size>2)state.blockCache.delete(state.blockCache.keys().next().value);}
-        promise=block.then(async buffer=>{const raw=window.SlarData.extractBlock(buffer,d);return {raw,rows:await window.SlarData.decode(raw,state.catalog,d.candidateCount)};});
-        state.bucketCache.set(d.id,promise);promise.catch(()=>state.bucketCache.delete(d.id));if(state.bucketCache.size>8)state.bucketCache.delete(state.bucketCache.keys().next().value);
-      }
-      const result=await promise;if(request!==state.request)return;
-      state.current=d;state.currentRaw=result.raw;state.rows=result.rows;state.loading=false;$('disease-search').value=displayName(d);renderHeading();renderRows();syncUrl(push);
-    }catch(error){if(request!==state.request)return;state.loading=false;state.current=null;state.rows=[];$('result-title').textContent=displayName(d);$('copy-cui').hidden=true;const message=$('table-message');message.textContent=t('rankingError');const retry=document.createElement('button');retry.className='secondary-button';retry.textContent=t('retry');retry.addEventListener('click',()=>selectDisease(d.id,push));message.append(retry);console.error('Unable to load ranking:',error);}
-    finally{if(request===state.request)$('results').setAttribute('aria-busy','false');}
+      const key=mode+':'+d.id;let promise=state.bucketCache.get(key);
+      if(!promise){let block=state.blockCache.get(d.fullFile);if(!block){block=fetch('./data/'+d.fullFile).then(r=>{if(!r.ok)throw new Error('Result HTTP '+r.status);return r.arrayBuffer();}).then(window.SlarData.unpackBlock);state.blockCache.set(d.fullFile,block);block.catch(()=>state.blockCache.delete(d.fullFile));if(state.blockCache.size>3)state.blockCache.delete(state.blockCache.keys().next().value);}promise=block.then(async buf=>{const raw=window.SlarData.extractBlock(buf,d);return {raw,rows:await (mode==='gene'?window.SlarData.decodeGene(raw,state.catalog,d.candidateCount):window.SlarData.decode(raw,state.catalog,d.candidateCount))};});state.bucketCache.set(key,promise);promise.catch(()=>state.bucketCache.delete(key));if(state.bucketCache.size>8)state.bucketCache.delete(state.bucketCache.keys().next().value);}
+      const result=await promise;if(request!==state.request)return;Object.assign(state,{current:d,currentRaw:result.raw,rows:result.rows,loading:false});state.lastQuery[mode]=d.id;renderHeading();renderRows();syncUrl(push);
+    }catch(error){if(request!==state.request)return;state.loading=false;state.current=null;$('table-message').textContent=t('rankingError');const retry=document.createElement('button');retry.className='secondary-button';retry.textContent=t('retry');retry.onclick=()=>selectEntity(mode,id,push);$('table-message').append(retry);console.error('Unable to load ranking:',error);}finally{if(request===state.request)$('results').setAttribute('aria-busy','false');}
   }
-  async function copy(text,message){
-    try{if(navigator.clipboard && window.isSecureContext)await navigator.clipboard.writeText(text);else{const field=document.createElement('textarea');field.value=text;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const success=document.execCommand('copy');field.remove();if(!success)throw new Error('Copy unavailable');}toast(message);}catch{toast(t('copyFail'));}
-  }
-  function downloadCsv(full=false){
-    const rows=full?state.rows:state.filtered;
-    if(state.loading || !state.current || !rows.length)return;
-    const escaped=v=>'"'+String(v).replace(/"/g,'""')+'"';
-    const records=[['disease_id','disease_name','rank','gene_symbol','model_score','score_band','medium_min_score','high_min_score','annotation'],...rows.map(r=>[state.current.id,state.current.name,r.rank,r.symbol,r.score,bandOf(r),state.lowCut,state.highCut,state.current.id==='C2239176'&&r.symbol==='FPEVF'?'Discontinued FPEVF record replaced by DEPDC5; baseline known; original rank retained':''])];
-    const blob=new Blob(['\ufeff'+records.map(row=>row.map(escaped).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'});
-    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`SLAR_GD_${state.current.id}_${full?'complete':'filtered'}_${rows.length}.csv`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast(t('downloadDone'));
-  }
-  function openAbout(){const d=$('about-dialog');if(!d.open)d.showModal();}
-  $('search-form').addEventListener('submit',e=>{e.preventDefault();const query=$('disease-search').value.trim();const exact=state.byId.get(query.toUpperCase());const matches=findMatches(query);const selected=exact || (state.active>=0?state.matches[state.active]:matches[0]);if(selected){state.page=1;selectDisease(selected.id,true);}else $('search-feedback').textContent=t('noDiseaseSubmit');hideSuggestions();});
-  $('disease-search').addEventListener('input',showSuggestions);$('disease-search').addEventListener('focus',()=>{if($('disease-search').value.trim()!==displayName(state.current || {name:''}))showSuggestions();});
-  $('disease-search').addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();moveActive(1);}else if(e.key==='ArrowUp'){e.preventDefault();moveActive(-1);}else if(e.key==='Escape')hideSuggestions();});
-  document.addEventListener('click',e=>{if(!$('search-form').contains(e.target))hideSuggestions();});
-  document.addEventListener('keydown',e=>{if((e.ctrlKey || e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('disease-search').focus();$('disease-search').select();}});
-  document.querySelectorAll('[data-case]').forEach(b=>b.addEventListener('click',()=>{resetFilters();selectDisease(b.dataset.case,true);}));
-  document.querySelectorAll('[data-limit]').forEach(b=>b.addEventListener('click',()=>{state.limit=Number(b.dataset.limit);state.page=1;renderRows();syncUrl(true);}));
-  $('gene-filter').addEventListener('input',()=>{state.page=1;renderRows();syncUrl();});
-  $('show-all').addEventListener('click',()=>{resetFilters();renderRows();syncUrl(true);});
-  $('language-button').addEventListener('click',()=>{state.lang=state.lang==='en'?'zh':'en';translate();if(state.current)$('disease-search').value=displayName(state.current);hideSuggestions();syncUrl();});
-  $('download-raw').addEventListener('click',e=>{e.preventDefault();if(!state.current||state.loading||!state.currentRaw)return;const url=URL.createObjectURL(new Blob([state.currentRaw],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=`SLAR_GD_${state.current.id}.slar`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});$('download-button').addEventListener('click',()=>downloadCsv(false));$('download-full').addEventListener('click',()=>downloadCsv(true));$('share-button').addEventListener('click',()=>{syncUrl();copy(location.href,t('copied'));});$('copy-cui').addEventListener('click',()=>{if(state.current)copy(state.current.id,t('cuiCopied'));});
-  ['about-button','about-button-side','footer-about','score-help'].forEach(id=>$(id).addEventListener('click',openAbout));
-  $('close-dialog').addEventListener('click',()=>$('about-dialog').close());$('about-dialog').addEventListener('click',e=>{if(e.target===$('about-dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)e.target.close();}});
-  window.addEventListener('popstate',()=>{if(!state.catalog)return;const p=new URLSearchParams(location.search);state.lang=p.get('lang')==='zh'?'zh':'en';state.limit=[20,50,100].includes(Number(p.get('top')))?Number(p.get('top')):20;state.view=['table','profile','network'].includes(p.get('view'))?p.get('view'):'table';readFilters(p);fillFilterInputs();$('gene-filter').value=p.get('gene')||'';state.current=null;translate();selectDisease(p.get('disease')||'C0007120');});
-
-  function refreshViewUi(){
-    document.body.dataset.view=state.view;
-    document.querySelectorAll('[data-view-tab]').forEach(b=>{const active=b.dataset.viewTab===state.view;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});
-    ['table','profile','network'].forEach(view=>$('view-'+view).hidden=view!==state.view);
-    $('focus-range').setAttribute('aria-pressed',String(state.focusRange));
-  }
+  function refreshViewUi(){document.body.dataset.view=state.view;document.querySelectorAll('[data-view-tab]').forEach(b=>{const yes=b.dataset.viewTab===state.view;b.setAttribute('aria-selected',String(yes));b.tabIndex=yes?0:-1;});['table','profile','network'].forEach(v=>$('view-'+v).hidden=v!==state.view);$('focus-range').setAttribute('aria-pressed',String(state.focusRange));$('histogram-scale').setAttribute('aria-pressed',String(state.logCounts));}
   function setView(view,push=true){state.view=view;refreshViewUi();renderVisuals();syncUrl(push);}
-  function updateSummary(){
-    const rows=state.filtered;$('summary-count').textContent=rows.length.toLocaleString();
-    $('summary-max').textContent=rows.length?Number(rows[0].score).toFixed(6):'—';
-    $('summary-range').textContent=rows.length?Number(rows.at(-1).score).toFixed(6)+' – '+Number(rows[0].score).toFixed(6):'—';
-  }
-  function updateSelection(){
-    if(state.selected&&!state.filtered.some(r=>r.symbol===state.selected.symbol))state.selected=null;
-    const r=state.selected;$('selection-panel').hidden=!r;if(!r||!state.current)return;
-    $('selected-gene').textContent=r.symbol;$('selected-rank').textContent=String(r.rank);$('selected-score').textContent=Number(r.score).toFixed(6);
-    $('selected-note').textContent=state.current.id==='C2239176'&&r.symbol==='FPEVF'?t('identityDetails'):'';
-    $('selected-ncbi').href=`https://www.ncbi.nlm.nih.gov/gene/?term=${encodeURIComponent(r.symbol+'[Gene Name] AND Homo sapiens[Organism]')}`;
-    $('selected-pubmed').href=`https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(r.symbol+' AND '+state.current.name)}`;
-    document.querySelectorAll('.network-node').forEach(n=>n.classList.toggle('is-selected',n.dataset.gene===r.symbol));
-  }
-  function selectCandidate(row){state.selected=row;updateSelection();}
-  function renderVisuals(){
-    if(!state.current||state.loading)return;
-    window.SlarVisuals.render({rows:state.filtered,disease:{id:state.current.id,name:displayName(state.current)},lang:state.lang,view:state.view,focusRange:state.focusRange,lowCut:state.lowCut,highCut:state.highCut,selected:state.selected,onSelectGene:selectCandidate});
-  }
-  function renderCatalog(){
-    if(!state.catalog)return;
-    const q=normalized($('catalog-search').value);const matches=state.catalog.diseases.filter(d=>!q||d._search.includes(q));
-    const pages=Math.max(1,Math.ceil(matches.length/40));state.catalogPage=Math.min(state.catalogPage,pages-1);
-    const start=state.catalogPage*40;const fragment=document.createDocumentFragment();
-    for(const d of matches.slice(start,start+40)){
-      const button=document.createElement('button');const name=document.createElement('span');name.textContent=displayName(d);const id=document.createElement('code');id.textContent=d.id;button.append(name,id);
-      button.addEventListener('click',()=>{$('catalog-dialog').close();resetFilters();selectDisease(d.id,true);});fragment.append(button);
-    }
-    if(!matches.length){const p=document.createElement('p');p.className='search-no-match';p.textContent=t('noDisease');fragment.append(p);}
-    $('catalog-list').replaceChildren(fragment);$('catalog-list').scrollTop=0;
-    $('catalog-count').textContent=matches.length?`${start+1}–${Math.min(start+40,matches.length)} / ${matches.length.toLocaleString()}`:'0';
-    $('catalog-prev').disabled=state.catalogPage===0;$('catalog-next').disabled=state.catalogPage>=pages-1;
-  }
-  document.querySelectorAll('[data-view-tab]').forEach(b=>{
-    b.addEventListener('click',()=>setView(b.dataset.viewTab));
-    b.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const views=['table','profile','network'];const i=(views.indexOf(state.view)+(e.key==='ArrowRight'?1:2))%3;setView(views[i]);$('tab-'+views[i]).focus();});
-  });
-  $('open-profile').addEventListener('click',()=>setView('profile'));
-  $('focus-range').addEventListener('click',()=>{state.focusRange=!state.focusRange;refreshViewUi();renderVisuals();});
-  $('network-zoom-in').addEventListener('click',()=>window.SlarVisuals.zoom(1.2));
-  $('network-zoom-out').addEventListener('click',()=>window.SlarVisuals.zoom(1/1.2));
-  $('network-reset').addEventListener('click',()=>window.SlarVisuals.reset());
-  $('inspect-selected').addEventListener('click',()=>{if(!state.selected)return;$('gene-filter').value=state.selected.symbol;state.page=1;setView('table',false);renderRows();syncUrl(true);});
-  $('filter-toggle').addEventListener('click',()=>{const open=$('advanced-filters').hidden;$('advanced-filters').hidden=!open;$('filter-toggle').setAttribute('aria-expanded',String(open));if(open)$('min-score').focus();});
-  function applyFilters(){
-    const fields=[['min-score','minScore',0,1],['max-score','maxScore',0,1],['rank-from','rankFrom',1,8947],['rank-to','rankTo',1,8947],['low-cut','lowCut',0,1],['high-cut','highCut',0,1]],values={};let invalid=false;
-    for(const [id,key,min,max] of fields){const raw=$(id).value.trim(),n=raw?Number(raw):null;const valid=n===null?!['lowCut','highCut'].includes(key):Number.isFinite(n)&&n>=min&&n<=max&&(!key.startsWith('rank')||Number.isInteger(n));$(id).setAttribute('aria-invalid',String(!valid));if(!valid)invalid=true;values[key]=n;}
-    if(values.lowCut>=values.highCut||(values.minScore!==null&&values.maxScore!==null&&values.minScore>values.maxScore)||(values.rankFrom!==null&&values.rankTo!==null&&values.rankFrom>values.rankTo))invalid=true;
-    $('advanced-error').textContent=invalid?t('invalidFilters'):'';if(invalid)return;
-    Object.assign(state,values,{page:1});renderRows();syncUrl();
-  }
-  document.querySelectorAll('.advanced-inputs input').forEach(input=>input.addEventListener('input',applyFilters));
-  document.querySelectorAll('[data-band]').forEach(b=>b.addEventListener('click',()=>{state.band=b.dataset.band;state.page=1;renderRows();syncUrl(true);}));
-  $('clear-score').addEventListener('click',()=>{resetFilters();renderRows();syncUrl(true);});
-  function changePage(page){if(!state.current||state.loading)return;state.page=page;renderRows();syncUrl(true);}
-  $('results-prev').addEventListener('click',()=>changePage(state.page-1));$('results-next').addEventListener('click',()=>changePage(state.page+1));
-  $('page-number').addEventListener('change',()=>{const value=Number($('page-number').value);if(Number.isSafeInteger(value)&&value>=1)changePage(value);else $('page-number').value=state.page;});
-  $('browse-button').addEventListener('click',()=>{if(!state.catalog)return;state.catalogPage=0;$('catalog-search').value='';renderCatalog();$('catalog-dialog').showModal();$('catalog-search').focus();});
-  $('catalog-close').addEventListener('click',()=>$('catalog-dialog').close());
-  $('catalog-search').addEventListener('input',()=>{state.catalogPage=0;renderCatalog();});
-  $('catalog-prev').addEventListener('click',()=>{state.catalogPage--;renderCatalog();});
-  $('catalog-next').addEventListener('click',()=>{state.catalogPage++;renderCatalog();});
-  document.querySelectorAll('[data-export-svg],[data-export-png]').forEach(button=>button.addEventListener('click',async()=>{try{await window.SlarVisuals.exportImage(button.dataset.exportSvg||button.dataset.exportPng,button.dataset.exportSvg?'svg':'png');}catch(error){toast(t('imageError'));console.error('Image export:',error);}}));
-  let resizeTimer;window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(renderVisuals,130);});
-
+  function updateSelection(){const r=state.selected;if(r&&!state.filtered.includes(r))state.selected=null;$('selection-panel').hidden=!state.selected;if(!state.selected||!state.current)return;const p=pair(r);$('selected-gene').textContent=candidateName(r);$('selected-rank').textContent=r.rank;$('selected-score').textContent=r.value.toFixed(6);$('selected-note').textContent=annotation(r)?t('identityDetails'):(state.mode==='gene'?(state.lang==='zh'?'该基因在此疾病原始候选列表中的排名：':'Original gene rank within this disease: ')+r.diseaseRank:'');$('selected-ncbi').href=state.mode==='gene'?diseaseUrl(r.id):geneUrl(r.symbol);$('selected-ncbi').textContent=state.mode==='gene'?'NCBI MedGen':'NCBI Gene';$('selected-pubmed').href='https://pubmed.ncbi.nlm.nih.gov/?term='+encodeURIComponent(p.gene+' AND '+p.disease.name);}
+  function renderVisuals(){if(!state.current||state.loading)return;window.SlarVisuals.render({rows:state.filtered.map(r=>({...r,symbol:candidateName(r),_source:r})),disease:{id:state.current.id,name:displayName(state.current)},mode:state.mode,lang:state.lang,view:state.view,focusRange:state.focusRange,logCounts:state.logCounts,lowCut:state.lowCut,highCut:state.highCut,selected:state.selected,onSelectGene:r=>{state.selected=r._source||r;updateSelection();}});}
+  function renderCatalog(){if(!state.catalog)return;const q=normalized($('catalog-search').value),all=currentCatalog().filter(d=>!q||d._search.includes(q)),pages=Math.max(1,Math.ceil(all.length/40));state.catalogPage=Math.min(Math.max(0,state.catalogPage),pages-1);const start=state.catalogPage*40,frag=document.createDocumentFragment();for(const d of all.slice(start,start+40)){const b=document.createElement('button'),name=document.createElement('span'),code=document.createElement('code');name.textContent=displayName(d);code.textContent=state.mode==='gene'?(state.lang==='zh'?'候选疾病 ':'Diseases ')+d.candidateCount.toLocaleString():d.id;b.append(name,code);b.onclick=()=>{$('catalog-dialog').close();resetFilters();selectEntity(state.mode,d.id,true);};frag.append(b);}if(!all.length){const p=document.createElement('p');p.textContent=t('noDisease');frag.append(p);}$('catalog-list').replaceChildren(frag);$('catalog-list').scrollTop=0;$('catalog-count').textContent=all.length?`${start+1}–${Math.min(start+40,all.length)} / ${all.length.toLocaleString()}`:'0';$('catalog-prev').disabled=state.catalogPage===0;$('catalog-next').disabled=state.catalogPage>=pages-1;}
+  async function copy(value,message){try{await navigator.clipboard.writeText(value);toast(message);}catch{toast(t('copyFail'));}}
+  function saveBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function downloadCsv(full=false){if(!state.current||state.loading)return;const rows=full?state.rows:state.filtered;if(!rows.length)return;const esc=v=>'"'+String(v).replace(/"/g,'""')+'"';const records=[['query_mode','gene_symbol','disease_id','disease_name','rank','model_score','disease_gene_rank','score_band','medium_min_score','high_min_score','annotation'],...rows.map(r=>{const p=pair(r);return [state.mode,p.gene,p.disease.id,p.disease.name,r.rank,r.score,p.rank,bandOf(r),state.lowCut,state.highCut,annotation(r)];})];saveBlob(new Blob(['\ufeff'+records.map(r=>r.map(esc).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8;'}),`SLAR_GD_${state.mode}_${state.current.id}_${full?'complete':'filtered'}.csv`);toast(t('downloadDone'));}
+  function applyFilters(){const values={};let invalid=false;for(const [id,key,max] of [['min-score','minScore',1],['max-score','maxScore',1],['rank-from','rankFrom',state.mode==='gene'?13074:8947],['rank-to','rankTo',state.mode==='gene'?13074:8947],['low-cut','lowCut',1],['high-cut','highCut',1]]){const raw=$(id).value.trim(),n=raw?Number(raw):null,valid=n===null?!['lowCut','highCut'].includes(key):Number.isFinite(n)&&n>=(key.startsWith('rank')?1:0)&&n<=max&&(!key.startsWith('rank')||Number.isInteger(n));$(id).setAttribute('aria-invalid',String(!valid));if(!valid)invalid=true;values[key]=n;}if(values.lowCut>=values.highCut||(values.minScore!==null&&values.maxScore!==null&&values.minScore>values.maxScore)||(values.rankFrom!==null&&values.rankTo!==null&&values.rankFrom>values.rankTo))invalid=true;$('advanced-error').textContent=invalid?t('invalidFilters'):'';if(!invalid){Object.assign(state,values,{page:1});renderRows();syncUrl();}}
+  function openAbout(){if(!$('about-dialog').open)$('about-dialog').showModal();}
+  $('search-form').onsubmit=e=>{e.preventDefault();const q=$('disease-search').value.trim(),matches=findMatches(q),d=currentMap().get(q.toUpperCase())||(state.active>=0?state.matches[state.active]:matches[0]);if(d){state.page=1;selectEntity(state.mode,d.id,true);}else $('search-feedback').textContent=t('noDiseaseSubmit');hideSuggestions();};
+  $('disease-search').oninput=showSuggestions;$('disease-search').onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();moveActive(e.key==='ArrowDown'?1:-1);}if(e.key==='Escape')hideSuggestions();};
+  document.querySelectorAll('[data-search-mode]').forEach(b=>b.onclick=()=>{if(b.dataset.searchMode!==state.mode){resetFilters();selectEntity(b.dataset.searchMode,state.lastQuery[b.dataset.searchMode],true);}});
+  document.addEventListener('click',e=>{if(!$('search-form').contains(e.target))hideSuggestions();});document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('disease-search').focus();$('disease-search').select();}});
+  $('gene-filter').oninput=()=>{state.page=1;renderRows();syncUrl();};document.querySelectorAll('[data-limit]').forEach(b=>b.onclick=()=>{state.limit=Number(b.dataset.limit);state.page=1;renderRows();syncUrl(true);});
+  ['show-all','clear-score'].forEach(id=>$(id).onclick=()=>{resetFilters();renderRows();syncUrl(true);});$('language-button').onclick=()=>{state.lang=state.lang==='en'?'zh':'en';translate();if(state.current)$('disease-search').value=displayName(state.current);hideSuggestions();syncUrl();};
+  $('download-button').onclick=()=>downloadCsv();$('download-full').onclick=()=>downloadCsv(true);$('download-raw').onclick=e=>{e.preventDefault();if(state.currentRaw&&!state.loading)saveBlob(new Blob([state.currentRaw]),`SLAR_GD_${state.mode}_${state.current.id}.slar`);};$('share-button').onclick=()=>{syncUrl();copy(location.href,t('copied'));};$('copy-cui').onclick=()=>{if(state.current)copy(state.current.id,t('cuiCopied'));};
+  ['about-button','about-button-side','footer-about','score-help'].forEach(id=>$(id).onclick=openAbout);$('close-dialog').onclick=()=>$('about-dialog').close();$('catalog-close').onclick=()=>$('catalog-dialog').close();
+  document.querySelectorAll('[data-view-tab]').forEach(b=>{b.onclick=()=>setView(b.dataset.viewTab);b.onkeydown=e=>{if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();const views=['table','profile','network'],i=(views.indexOf(state.view)+(e.key==='ArrowRight'?1:2))%3;setView(views[i]);$('tab-'+views[i]).focus();};});
+  $('open-profile').onclick=()=>setView('profile');$('focus-range').onclick=()=>{state.focusRange=!state.focusRange;refreshViewUi();renderVisuals();};$('histogram-scale').onclick=()=>{state.logCounts=!state.logCounts;refreshViewUi();renderVisuals();};
+  $('network-zoom-in').onclick=()=>window.SlarVisuals.zoom(1.2);$('network-zoom-out').onclick=()=>window.SlarVisuals.zoom(1/1.2);$('network-reset').onclick=()=>window.SlarVisuals.reset();$('inspect-selected').onclick=()=>{if(!state.selected)return;$('gene-filter').value=state.selected.id||state.selected.symbol;state.page=1;setView('table',false);renderRows();syncUrl(true);};
+  $('filter-toggle').onclick=()=>{const open=$('advanced-filters').hidden;$('advanced-filters').hidden=!open;$('filter-toggle').setAttribute('aria-expanded',String(open));};document.querySelectorAll('.advanced-inputs input').forEach(input=>input.oninput=applyFilters);document.querySelectorAll('[data-band]').forEach(b=>b.onclick=()=>{state.band=b.dataset.band;state.page=1;renderRows();syncUrl(true);});
+  function changePage(n){if(!state.current||state.loading)return;state.page=n;renderRows();syncUrl(true);}$('results-prev').onclick=()=>changePage(state.page-1);$('results-next').onclick=()=>changePage(state.page+1);$('page-number').onchange=()=>{const n=Number($('page-number').value);if(Number.isSafeInteger(n)&&n>=1)changePage(n);else $('page-number').value=state.page;};
+  $('browse-button').onclick=()=>{if(!state.catalog)return;state.catalogPage=0;$('catalog-search').value='';renderCatalog();$('catalog-dialog').showModal();$('catalog-search').focus();};$('catalog-search').oninput=()=>{state.catalogPage=0;renderCatalog();};$('catalog-prev').onclick=()=>{state.catalogPage--;renderCatalog();};$('catalog-next').onclick=()=>{state.catalogPage++;renderCatalog();};
+  document.querySelectorAll('[data-export-svg],[data-export-png]').forEach(b=>b.onclick=async()=>{try{await window.SlarVisuals.exportImage(b.dataset.exportSvg||b.dataset.exportPng,b.dataset.exportSvg?'svg':'png');}catch{toast(t('imageError'));}});window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(renderVisuals,130);});
+  function filterParam(p){return p.get('filter')||(p.get('mode')!=='gene'?p.get('gene'):'')||'';}
+  window.addEventListener('popstate',()=>{if(!state.catalog)return;const p=new URLSearchParams(location.search);state.lang=p.get('lang')==='zh'?'zh':'en';readFilters(p);fillFilterInputs();$('gene-filter').value=filterParam(p);const mode=p.get('mode')==='gene'?'gene':'disease';selectEntity(mode,mode==='gene'?(p.get('query')||'TP53'):(p.get('disease')||'C0007120'));});
   async function init(){
-    translate();$('gene-filter').value=initial.get('gene')||'';fillFilterInputs();
-    try{const response=await fetch('./data/catalog.json');if(!response.ok)throw new Error('catalog HTTP '+response.status);state.catalog=await response.json();state.catalog.diseases.forEach((d,i)=>{d._index=i;d._name=normalized(d.name);d._aliases=d.aliases.map(normalized);d._search=[d.id.toLowerCase(),d._name,...d._aliases].join('|');state.byId.set(d.id,d);});const query=initial.get('disease') || 'C0007120';if(!state.byId.has(query.toUpperCase())){$('search-feedback').textContent=t('noDiseaseSubmit');$('result-title').textContent=t('noDisease');$('table-message').hidden=false;$('table-message').textContent=t('noDiseaseSubmit');$('results').setAttribute('aria-busy','false');return;}await selectDisease(query);}
-    catch(error){$('result-title').textContent=t('catalogError');$('table-message').hidden=false;$('table-message').textContent=t('catalogError');$('results').setAttribute('aria-busy','false');console.error('Unable to load catalog:',error);}
+    translate();fillFilterInputs();$('gene-filter').value=filterParam(initial);
+    try{const load=async file=>{const r=await fetch('./data/'+file);if(!r.ok)throw new Error(file+' HTTP '+r.status);return r.json();};const [catalog,index]=await Promise.all([load('catalog.json'),load('gene-index.json')]);state.catalog=catalog;const prepare=(d,i)=>{d._index=i;d._name=normalized(d.name);d._aliases=(d.aliases||[]).map(normalized);d._search=[normalized(d.id),d._name,...d._aliases].join('|');return d;};catalog.diseases.forEach((d,i)=>state.diseases.set(d.id,prepare(d,i)));state.genes=index.genes.map((g,i)=>prepare({...g,id:g.symbol,name:g.symbol,aliases:[]},i));state.genes.forEach(g=>state.geneMap.set(g.id.toUpperCase(),g));const id=state.mode==='gene'?(initial.get('query')||initial.get('gene')||'TP53'):(initial.get('disease')||'C0007120');if(!currentMap().has(id.toUpperCase())){$('result-title').textContent=t('noDisease');$('table-message').textContent=t('noDiseaseSubmit');$('results').setAttribute('aria-busy','false');return;}await selectEntity(state.mode,id);}catch(error){$('result-title').textContent=t('catalogError');$('table-message').textContent=t('catalogError');$('results').setAttribute('aria-busy','false');console.error('Unable to load catalog:',error);}
   }
   init();
 })();

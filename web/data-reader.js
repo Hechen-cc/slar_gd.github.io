@@ -59,5 +59,24 @@
     if (offset!==bytes.length) throw new Error('Unexpected result bytes');
     return rows;
   }
-  window.SlarData={decode,precision,unpackBlock,extractBlock};
+  async function decodeGene(buffer, catalog, expectedCount){
+    const view=new DataView(buffer),n=view.getUint32(8,true),universe=view.getUint32(12,true);
+    if(new TextDecoder().decode(new Uint8Array(buffer,0,8))!=='SLARG001'||n!==expectedCount||universe!==catalog.diseases.length||buffer.byteLength<16+5*n)throw new Error('Invalid gene result file');
+    let offset=16+4*n,bits=0,previous=1;
+    const scratch=new DataView(new ArrayBuffer(4)),seen=new Set(),rows=[];
+    for(let i=0;i<n;i++){
+      let delta=0,factor=1,b,length=0;
+      do{if(offset>=buffer.byteLength||length++>=5)throw new Error('Invalid gene score encoding');b=view.getUint8(offset++);delta+=(b&127)*factor;factor*=128;}while(b&128);
+      bits=i===0?delta:bits-delta;
+      if(bits<0||bits>0xffffffff)throw new Error('Invalid gene score bits');
+      scratch.setUint32(0,bits,true);const value=scratch.getFloat32(0,true),di=view.getUint16(16+2*i,true),diseaseRank=view.getUint16(16+2*n+2*i,true);
+      if(di>=universe||seen.has(di)||!Number.isFinite(value)||value<0||value>previous||!diseaseRank)throw new Error('Invalid gene candidate');
+      const d=catalog.diseases[di];
+      rows.push({id:d.id,symbol:d.name,disease:d,diseaseRank,score:precision(value),value,rank:i+1});
+      previous=value;seen.add(di);
+    }
+    if(offset!==buffer.byteLength)throw new Error('Unexpected gene result bytes');
+    return rows;
+  }
+  window.SlarData={decode,decodeGene,precision,unpackBlock,extractBlock};
 })();

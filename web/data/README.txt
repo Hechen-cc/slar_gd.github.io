@@ -51,7 +51,13 @@ ontology labels are retained in catalog.ontologyName. Gene indices in the binary
 files are catalog positions, not NCBI Gene identifiers. External database links
 are searches and do not themselves establish evidence for a candidate.
 
-GitHub repository: https://github.com/Hechen-cc/SLAR-GDA
-GitHub Pages: https://hechen-cc.github.io/SLAR-GDA/
+GitHub repository: https://github.com/Hechen-cc/SLAR_GD
+GitHub Pages: https://hechen-cc.github.io/SLAR_GD/
 Source provenance and artifact fingerprints: provenance.json
 This download contains prediction results, not the full original training datasets.
+
+
+Bidirectional search: choose Disease to query candidate genes, or Gene to query candidate diseases. Both views use the same saved pair scores. Gene-oriented ranks order these scores descending with stable disease-catalog ties; disease_gene_rank preserves the original within-disease gene rank. No model is trained or called during indexing.
+
+Export diseases for a gene: python read_results.py --gene TP53 --output TP53_diseases.csv
+The additional gene-index.json references 140 lossless gene-blocks, verified against all 116,842,258 original candidate scores. Score distributions are histograms of the complete filtered result set; the log count toggle changes the count axis only, never the model score.

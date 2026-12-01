@@ -4,3 +4,4 @@ __pycache__/
 .qa/
 *.zip
 *.tar.gz
+web/data/gene-blocks/

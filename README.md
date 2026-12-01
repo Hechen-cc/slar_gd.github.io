@@ -2,17 +2,17 @@
 
 Website and complete precomputed candidate rankings for the full **SLAR_GD** model.
 
-- Repository: https://github.com/Hechen-cc/SLAR-GDA
-- GitHub Pages address: https://hechen-cc.github.io/SLAR-GDA/
+- Repository: https://github.com/Hechen-cc/SLAR_GD
+- GitHub Pages address: https://hechen-cc.github.io/SLAR_GD/
 - Disease identifiers: **13,074**
 - Gene catalog: **8,947** symbols
 - Candidate records: **116,842,258**
 
-The Pages address becomes available after the repository's first successful Pages deployment.
+The included GitHub Actions workflow deploys this website from the main branch.
 
 ## What the website provides
 
-Search diseases by name, available alias or CUI, and query every candidate in the saved full-model ranking. Page sizes of 20, 50 and 100 control display only. Advanced search supports gene symbols, model-score groups, score ranges and original-rank ranges. Rankings, score profiles and disease–candidate maps share the same filters. CSV downloads include all matching pages or the complete disease ranking.
+Choose Disease to search by name, available alias or CUI and rank candidate genes. Choose Gene to search symbols and browse candidate diseases using the same original pair scores. Both directions query every candidate in the saved full-model results. Page sizes of 20, 50 and 100 control display only. Advanced search supports gene symbols, model-score groups, score ranges and original-rank ranges. Rankings, score distributions and gene–disease candidate maps share the same filters. CSV downloads include all matching pages or the complete disease ranking.
 
 Default score groups are high (score ≥ 0.7), medium (0.3 ≤ score < 0.7), and low (score < 0.3). The boundaries can be changed. These groups describe model scores, not validated biological association strengths or calibrated causal probabilities.
 
@@ -25,7 +25,7 @@ Default score groups are high (score ≥ 0.7), medium (0.3 ≤ score < 0.7), and
 | Python reader | [`web/data/read_results.py`](web/data/read_results.py) | A companion program that downloads the result blocks, verifies checksums and exports disease rankings to CSV. |
 | Data guide | [`web/data/README.txt`](web/data/README.txt) | File format, score interpretation, download commands and the liver-case identity note. |
 
-The actual candidate ranks and scores are in the **103 losslessly compressed result blocks** under [`web/data/blocks/`](web/data/blocks/), totaling **220,947,742 bytes**. The index and reader access these blocks. A complete repository ZIP includes the website and all result blocks.
+The actual candidate ranks and scores are in the **103 losslessly compressed disease result blocks** under [`web/data/blocks/`](web/data/blocks/), totaling **220,947,742 bytes**. A further **140 gene-oriented blocks** (443,577,208 bytes), generated from these public data during deployment and served on the website, enable fast reverse searches and preserve the original within-disease rank. The index and reader access these blocks. A repository ZIP includes the complete original scores and the code to rebuild reverse lookup files. To generate them locally, install numpy==2.4.4 and Brotli==1.2.0, then run `python tools/package_gene_results.py --from-public-blocks --verify-index`. The build verifies every generated block against the tracked index.
 
 ## Data provenance and scope
 
@@ -57,11 +57,13 @@ The first command exports one disease. The second exports one CSV per disease ac
 ## Local preview and verification
 
 ```bash
+python -m pip install numpy==2.4.4 Brotli==1.2.0
+python tools/package_gene_results.py --from-public-blocks --verify-index
 python tools/check_release.py
 python serve.py
 ```
 
-Open `http://127.0.0.1:8766/SLAR-GDA/`. The preview uses the same project subpath as GitHub Pages. It does not run a model server.
+Open `http://127.0.0.1:8766/SLAR_GD/`. The preview uses the same project subpath as GitHub Pages. It does not run a model server.
 
 ## Publish on GitHub Pages
 
@@ -70,3 +72,9 @@ After uploading the repository contents, open **Settings → Pages → Build and
 ## Third-party components
 
 The website includes brotli-wasm 3.0.0, its Apache-2.0 license and adaptation notice under `web/assets/vendor/brotli/`. Local fonts retain their bundled OFL license under `web/assets/fonts/`. The application loads these assets locally without a runtime CDN.
+
+
+Bidirectional search: choose Disease to query candidate genes, or Gene to query candidate diseases. Both views use the same saved pair scores. Gene-oriented ranks order these scores descending with stable disease-catalog ties; disease_gene_rank preserves the original within-disease gene rank. No model is trained or called during indexing.
+
+Export diseases for a gene: python read_results.py --gene TP53 --output TP53_diseases.csv
+The additional gene-index.json references 140 lossless gene-blocks, verified against all 116,842,258 original candidate scores. Score distributions are histograms of the complete filtered result set; the log count toggle changes the count axis only, never the model score.

@@ -18,7 +18,7 @@ try:
 except ImportError:
     brotli = None
 
-DEFAULT_BASE = 'https://hechen-cc.github.io/SLAR-GDA/data/'
+DEFAULT_BASE = 'https://hechen-cc.github.io/SLAR_GD/data/'
 
 def get(base, name):
     request = Request(base.rstrip('/')+'/'+name, headers={
@@ -51,24 +51,45 @@ def decode(packed, genes):
     if offset != len(raw):
         raise ValueError('Unexpected trailing data')
 
+def decode_gene(raw, diseases):
+    magic,n,universe=struct.unpack_from('<8sII',raw)
+    if magic!=b'SLARG001' or universe!=len(diseases):
+        raise ValueError('Invalid gene-oriented result file')
+    offset=16+4*n;bits=0
+    for i in range(n):
+        delta=0
+        for shift in range(5):
+            b=raw[offset];offset+=1;delta|=(b&127)<<(7*shift)
+            if b<128:break
+        else:raise ValueError('Invalid score varint')
+        bits=delta if i==0 else bits-delta
+        score=struct.unpack('<f',struct.pack('<I',bits))[0]
+        di=struct.unpack_from('<H',raw,16+2*i)[0]
+        original_rank=struct.unpack_from('<H',raw,16+2*n+2*i)[0]
+        yield i+1,diseases[di],format(score,'.9g'),score,original_rank
+    if offset!=len(raw):raise ValueError('Unexpected trailing data')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     selection = p.add_mutually_exclusive_group(required=True)
     selection.add_argument('--disease', help='Disease CUI, e.g. C0007120')
+    selection.add_argument('--gene', help='Gene symbol, e.g. TP53; export candidate diseases')
     selection.add_argument('--all', action='store_true', help='Download every disease, one CSV per disease')
     p.add_argument('--base-url', default=DEFAULT_BASE)
     p.add_argument('--output', required=True)
     args = p.parse_args()
     catalog = json.loads(get(args.base_url, 'catalog.json'))
-    index = json.loads(get(args.base_url, 'full-index.json'))
+    index = json.loads(get(args.base_url, 'gene-index.json' if args.gene else 'full-index.json'))
     if brotli is None:
         p.error('Install the Brotli decoder first: python -m pip install Brotli')
     block_index = {b['file']:b for b in index['blocks']}
     cached_file = None
     cached_raw = None
-    entries = index['files'] if args.all else [e for e in index['files'] if e['disease_id'] == args.disease.upper()]
+    entries = ([dict(g, file=g['fullFile'], offset=g['fullOffset'], length=g['fullLength'], candidates=g['candidateCount']) for g in index['genes'] if g['symbol'].upper()==args.gene.upper()]
+               if args.gene else index['files'] if args.all else [e for e in index['files'] if e['disease_id'] == args.disease.upper()])
     if not entries:
-        p.error('Disease CUI is not present in the result index')
+        p.error('Query is not present in the result index')
     names = {d['id']:d['name'] for d in catalog['diseases']}
     for count, entry in enumerate(entries, 1):
         if cached_file != entry['file']:
@@ -81,11 +102,19 @@ def main():
             cached_file = entry['file']
         raw = cached_raw[entry['offset']:entry['offset']+entry['length']]
         if hashlib.sha256(raw).hexdigest() != entry['sha256']:
-            raise ValueError('Disease result checksum mismatch: '+entry['disease_id'])
+            raise ValueError('Result checksum mismatch')
         dest = Path(args.output)/f"{entry['disease_id']}.csv" if args.all else Path(args.output)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open('w', encoding='utf-8-sig', newline='') as f:
             w = csv.writer(f)
+            if args.gene:
+                w.writerow(['gene_symbol','rank','disease_id','disease_name','model_score','disease_gene_rank'])
+                rows=0
+                for rank,disease,score_text,score,original_rank in decode_gene(raw,catalog['diseases']):
+                    w.writerow([entry['symbol'],rank,disease['id'],disease['name'],score_text,original_rank]);rows+=1
+                assert rows==entry['candidates']
+                print(f"{entry['symbol']}: {rows:,} diseases -> {dest}",flush=True)
+                continue
             w.writerow(['disease_id','disease_name','rank','gene_symbol','model_score','score_band','annotation'])
             rows = 0
             for rank, symbol, score_text, score in decode(raw, catalog['genes']):

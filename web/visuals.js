@@ -11,50 +11,55 @@
   function svgBase(container,width,height,o,kind,dark=false){
     const svg=node('svg',{viewBox:`0 0 ${width} ${height}`,xmlns:NS,role:'img','aria-label':`${o.disease.name} ${kind}`,'data-disease':o.disease.id});
     svg.append(node('title',{},`SLAR_GD · ${o.disease.name} · ${o.disease.id} · ${kind}`));
-    svg.append(node('metadata',{},JSON.stringify({model:'SLAR_GD',disease_id:o.disease.id,disease_name:o.disease.name,view:kind,candidates:o.rows.map(r=>({rank:r.rank,gene_symbol:r.symbol,model_score:r.score}))})));
+    svg.append(node('metadata',{},JSON.stringify({model:'SLAR_GD',query_id:o.disease.id,query_name:o.disease.name,view:kind,query_mode:o.mode||'disease',candidates:o.rows.map(r=>({rank:r.rank,candidate_id:r.id||r.symbol,candidate_name:r.symbol,model_score:r.score,original_disease_rank:r.diseaseRank||r.rank}))})));
     svg.append(node('rect',{x:0,y:0,width,height,fill:dark?'#101c34':'#ffffff'}));
     container.replaceChildren(svg);return svg;
   }
   function empty(container,o,dark=false){container.replaceChildren();const p=document.createElement('p');p.className='visual-empty';p.textContent=o.lang==='zh'?'当前筛选没有候选结果。':'No candidates match the current filters.';if(dark)p.style.color='#9bb1ce';container.append(p);}
   function extent(rows,focus){let lo=0,hi=1;if(focus && rows.length){const values=rows.map(r=>Number(r.score));lo=Math.min(...values);hi=Math.max(...values);const pad=Math.max((hi-lo)*.15,.0001);lo=Math.max(0,lo-pad);hi=Math.min(1,hi+pad);if(hi-lo<.00001){lo=Math.max(0,lo-.001);hi=Math.min(1,hi+.001);}}return [lo,hi];}
+
   function curve(container,o,mini=false){
-    if(!o.rows.length){empty(container,o);return;}
-    const w=Math.max(mini?205:300,container.clientWidth || (mini?235:820));const h=mini?133:330;
-    const svg=svgBase(container,w,h,o,mini?'score snapshot':'ranked score profile');
-    const m=mini?{l:4,r:4,t:15,b:24}:{l:w<450?62:76,r:22,t:46,b:48};
-    const pw=w-m.l-m.r,ph=h-m.t-m.b;const [lo,hi]=extent(o.rows,mini || o.focusRange);
-    const lastRank=Math.max(2,...o.rows.map(r=>r.rank));
-    const X=r=>m.l+(r-1)/(lastRank-1)*pw;const Y=s=>m.t+(hi-Number(s))/(hi-lo)*ph;
-    const id=(mini?'mini':'profile')+'-gradient';const defs=node('defs');const gradient=node('linearGradient',{id,x1:'0%',y1:'0%',x2:'0%',y2:'100%'});gradient.append(node('stop',{offset:'0%','stop-color':'#729eff','stop-opacity':'.28'}),node('stop',{offset:'100%','stop-color':'#729eff','stop-opacity':'.015'}));defs.append(gradient);svg.append(defs);
+    if(!o.rows.length){empty(container,o);if(!mini)document.getElementById('distribution-summary').replaceChildren();return;}
+    const w=Math.max(mini?205:300,container.clientWidth||(mini?235:820)),h=mini?155:360;
+    const svg=svgBase(container,w,h,o,mini?'score distribution snapshot':'score distribution histogram');
+    const m=mini?{l:8,r:8,t:16,b:24}:{l:w<450?58:72,r:22,t:46,b:56};
+    const pw=w-m.l-m.r,ph=h-m.t-m.b,[lo,hi]=extent(o.rows,!mini&&o.focusRange),n=mini?16:w<450?10:20;
+    const bins=Array.from({length:n},(_,i)=>({lower:lo+(hi-lo)*i/n,upper:lo+(hi-lo)*(i+1)/n,count:0}));
+    for(const r of o.rows)bins[Math.max(0,Math.min(n-1,Math.floor((r.value-lo)/(hi-lo)*n)))].count++;
+    const max=Math.max(1,...bins.map(b=>b.count)),log=o.logCounts,Y=count=>m.t+ph*(1-(log?Math.log1p(count)/Math.log1p(max):count/max));
+    svg.dataset.kind='histogram';svg.dataset.total=String(o.rows.length);svg.dataset.scale=log?'log':'linear';
+    svg.append(node('metadata',{'data-distribution':'true'},JSON.stringify({bins,total:o.rows.length,scale:log?'log':'linear'})));
     if(!mini){
-      text(svg,m.l,17,`SLAR_GD / ${o.disease.name} / ${o.disease.id}`,{'font-size':12,fill:'#8a99ad'});
-      for(let i=0;i<=4;i++){const value=lo+(hi-lo)*i/4;const y=Y(value);line(svg,m.l,y,w-m.r,y,{'stroke-dasharray':'3 5'});text(svg,m.l-10,y+4,value.toFixed((hi-lo)<.02?4:2),{'text-anchor':'end','font-size':12});}
-      const ticks=[1,...[.25,.5,.75,1].map(f=>Math.round(lastRank*f))].filter((r,i,a)=>a.indexOf(r)===i);
-      for(const r of ticks)text(svg,X(r),h-23,String(r),{'text-anchor':'middle','font-size':12});
-      text(svg,w/2,h-3,o.lang==='zh'?'原始模型排名':'Original model rank',{'text-anchor':'middle','font-size':12});
-    }else{
-      text(svg,2,h-3,hi.toFixed(4),{'font-size':11,fill:'#8d9db2'});text(svg,w-2,h-3,lo.toFixed(4),{'text-anchor':'end','font-size':11,fill:'#8d9db2'});
+      text(svg,m.l,17,o.lang==='zh'?(log?'候选数量（对数刻度）':'候选数量'):(log?'Candidate count (log scale)':'Candidate count'),{'font-size':12});
+      let ticks=log?[0,1,...[10,100,1000,10000,100000].filter(v=>v<max),max]:[0,.25,.5,.75,1].map(f=>Math.round(max*f));
+      ticks=[...new Set(ticks)];let lastY=Infinity;
+      for(const c of ticks.slice().reverse()){const y=Y(c);if(Math.abs(lastY-y)<19)continue;lastY=y;line(svg,m.l,y,w-m.r,y,{'stroke-dasharray':'3 5'});text(svg,m.l-10,y+4,c.toLocaleString(),{'text-anchor':'end','font-size':12});}
+      for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;text(svg,m.l+pw*i/4,h-28,v.toFixed(hi-lo<.02?4:2),{'text-anchor':'middle','font-size':12});}
+      text(svg,m.l+pw/2,h-5,o.lang==='zh'?'模型分数':'Model score',{'text-anchor':'middle','font-size':13});
+    }else{text(svg,m.l,h-5,lo.toFixed(2),{'font-size':11});text(svg,w-m.r,h-5,hi.toFixed(2),{'font-size':11,'text-anchor':'end'});}
+    const gap=mini?2:4,bw=pw/n;
+    for(const [i,b] of bins.entries()){
+      const midpoint=(b.lower+b.upper)/2,color=midpoint>=o.highCut?'#12a894':midpoint>=o.lowCut?'#5a82df':'#a28bc9',count=b.count,barHeight=count?Math.max(2,m.t+ph-Y(count)):1;
+      const label=`${b.lower.toFixed(4)}–${b.upper.toFixed(4)}: ${count.toLocaleString()} / ${o.rows.length.toLocaleString()} (${(count/o.rows.length*100).toFixed(2)}%)`;
+      const bar=node('rect',{x:m.l+i*bw+gap/2,y:m.t+ph-barHeight,width:Math.max(1,bw-gap),height:barHeight,rx:mini?1:3,fill:count?color:'#e8edf5',class:'distribution-bin',tabindex:mini?-1:0,role:'img','aria-label':label,'data-count':count,'data-lower':b.lower,'data-upper':b.upper});
+      bar.append(node('title',{},label));svg.append(bar);
+      if(!mini&&count===max)text(svg,m.l+(i+.5)*bw,Y(count)-8,count.toLocaleString(),{'text-anchor':'middle','font-size':12,fill:'#466184','font-weight':600});
     }
-    const path=o.rows.map((r,i)=>(i?'L':'M')+X(r.rank).toFixed(2)+','+Y(r.score).toFixed(2)).join(' ');
-    const area=path+` L${X(o.rows.at(-1).rank)},${m.t+ph} L${X(o.rows[0].rank)},${m.t+ph} Z`;
-    svg.append(node('path',{d:area,fill:`url(#${id})`}));svg.append(node('path',{d:path,fill:'none',stroke:'#4d7de0','stroke-width':mini?2:2.5,'stroke-linejoin':'round'}));
-    const points=mini?[o.rows[0],o.rows.at(-1)]:o.rows.filter((_,i)=>i===o.rows.length-1||i%Math.max(1,Math.ceil(o.rows.length/80))===0);
-    for(const r of points){
-      const point=node('circle',{cx:X(r.rank),cy:Y(r.score),r:mini?3:(o.rows.length>50?3:4),fill:r===o.rows[0]?'#0fae98':'#ffffff',stroke:r===o.rows[0]?'#0fae98':'#4d7de0','stroke-width':1.6,class:'svg-point',tabindex:mini?-1:0,role:'button','data-gene':r.symbol,'aria-label':`${r.symbol}, rank ${r.rank}, score ${r.score}`});
-      point.append(node('title',{},`${r.symbol} · #${r.rank} · ${r.score}`));
-      const select=()=>o.onSelectGene(r);point.addEventListener('click',select);point.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select();}});svg.append(point);
+    if(!mini){
+      const sorted=o.rows.map(r=>r.value).sort((a,b)=>a-b),quantile=p=>{const pos=(sorted.length-1)*p,i=Math.floor(pos),j=Math.ceil(pos);return sorted[i]+(sorted[j]-sorted[i])*(pos-i);};
+      const items=o.lang==='zh'?[['候选数量',o.rows.length.toLocaleString()],['中位数',quantile(.5).toFixed(6)],['第90百分位',quantile(.9).toFixed(6)],['最高分数',sorted.at(-1).toFixed(6)]]:[['Candidates',o.rows.length.toLocaleString()],['Median',quantile(.5).toFixed(6)],['90th percentile',quantile(.9).toFixed(6)],['Maximum',sorted.at(-1).toFixed(6)]];
+      const summary=document.getElementById('distribution-summary');summary.replaceChildren();for(const [label,value] of items){const div=document.createElement('div'),name=document.createElement('span'),strong=document.createElement('strong');name.textContent=label;strong.textContent=value;div.append(name,strong);summary.append(div);}
     }
-    if(o.rows.length===1)text(svg,w/2,h/2,o.rows[0].symbol,{'text-anchor':'middle','font-size':14,fill:'#3e6096'});
   }
   function bars(container,o){
     if(!o.rows.length){empty(container,o);return;}
     const rows=o.rows.slice(0,10),w=Math.max(300,container.clientWidth||820),h=rows.length*34+70;
-    const svg=svgBase(container,w,h,o,'Leading matching candidate scores');const left=w<450?78:105,right=w<450?83:102,pw=w-left-right;
+    const svg=svgBase(container,w,h,o,'Leading matching candidate scores');const left=o.mode==='gene'?(w<450?116:Math.min(245,w*.28)):(w<450?78:105),right=w<450?83:102,pw=w-left-right;
     text(svg,10,16,`SLAR_GD / ${o.disease.id}`,{'font-size':12,fill:'#8a99ad'});
     for(let i=0;i<=4;i++){const x=left+pw*i/4;line(svg,x,32,x,h-28,{'stroke-dasharray':'3 5'});text(svg,x,h-8,(i/4).toFixed(2),{'text-anchor':'middle','font-size':12});}
     for(const [i,r] of rows.entries()){
       const y=43+i*34;const g=node('g',{class:'svg-gene-bar',role:'button',tabindex:0,'data-gene':r.symbol,'aria-label':`${r.symbol}, rank ${r.rank}, score ${r.score}`});
-      const label=node('text',{x:left-10,y:y+15,'text-anchor':'end',fill:'#425c7e','font-size':14,'font-family':'Arial, Microsoft YaHei, sans-serif'},r.symbol.length>12?r.symbol.slice(0,10)+'…':r.symbol);g.append(label);
+      const maxChars=Math.max(9,Math.floor((left-16)/7.5)),label=node('text',{x:left-10,y:y+15,'text-anchor':'end',fill:'#425c7e','font-size':14,'font-family':'Arial, Microsoft YaHei, sans-serif'},r.symbol.length>maxChars?r.symbol.slice(0,maxChars-1)+'…':r.symbol);g.append(label);
       g.append(node('rect',{x:left,y,width:pw,height:21,rx:4,fill:'#f0f4fb'}));
       g.append(node('rect',{x:left,y,width:pw*Number(r.score),height:21,rx:4,fill:i===0?'#28b7a3':i<3?'#6596e5':'#9bb9ef'}));
       g.append(node('text',{x:w-5,y:y+15,'text-anchor':'end',fill:'#5f7696','font-size':12,'font-family':'Arial, Microsoft YaHei, sans-serif'},Number(r.score).toFixed(6)));
@@ -66,7 +71,7 @@
     if(!o.rows.length){empty(container,o,true);graph=null;return;}
     const width=Math.max(315,Math.round(container.clientWidth||840)),mobile=width<550;
     const height=mobile?495:570;const rows=o.rows.slice(0,mobile?10:20),cx=width/2,cy=height/2+8,radius=Math.min(width/2-66,205);
-    const svg=svgBase(container,width,height,o,'disease–candidate prediction links',true);svg.dataset.nodes=String(rows.length);svg.dataset.edges=String(rows.length);
+    const svg=svgBase(container,width,height,o,'gene–disease prediction links',true);svg.dataset.nodes=String(rows.length);svg.dataset.edges=String(rows.length);
     text(svg,20,25,`SLAR_GD / ${o.disease.id}`,{'font-size':12,fill:'#6886ac'});
     text(svg,width-20,25,`${rows.length} ${o.lang==='zh'?'个候选':'candidates'}`,{'text-anchor':'end','font-size':12,fill:'#6886ac'});
     const viewport=node('g',{'data-network-viewport':'true'});svg.append(viewport);
