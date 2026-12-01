@@ -23,5 +23,13 @@
   "website": "https://hechen-cc.github.io/SLAR_GD/",
   "repository": "https://github.com/Hechen-cc/SLAR_GD",
   "gene_index": "gene-index.json",
-  "gene_order": "Descending saved float32 score, stable disease catalog order for ties"
+  "gene_order": "Descending saved float32 score, stable disease catalog order for ties",
+  "displayAnnotations": {
+    "file": "annotations.json",
+    "geneIdentitySource": "NCBI Gene (Homo sapiens)",
+    "mappedGenes": 8862,
+    "functionalPreviews": 8017,
+    "reviewedPairs": 60,
+    "role": "Display-only biological context; never changes model inputs, scores or ranks"
+  }
 }

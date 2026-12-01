@@ -78,3 +78,10 @@ Bidirectional search: choose Disease to query candidate genes, or Gene to query 
 
 Export diseases for a gene: python read_results.py --gene TP53 --output TP53_diseases.csv
 The additional gene-index.json references 140 lossless gene-blocks, verified against all 116,842,258 original candidate scores. Score distributions are histograms of the complete filtered result set; the log count toggle changes the count axis only, never the model score.
+
+
+## High-score charts and biological context
+
+The score histogram includes matching candidates scoring at least 0.80, in descending intervals from 0.99–1.00 to 0.80–0.81. This chart scope does not filter or alter the underlying full rankings. The Top-10 line uses a labeled local score axis, with a full 0–1 option. Hover or keyboard-focus a point for gene identity, type, chromosomal location, a short NCBI function excerpt, and pair-specific reviewed literature where available; select a point to retain linked details.
+
+`web/data/annotations.json` includes 8,862 unambiguous human NCBI Gene mappings (8,017 function previews) and the manuscript’s 60 reviewed cancer candidate pairs. Of these, 55 had eligible direct literature support; technical-reference use, limited observations and known alias records retain their distinct categories. General gene annotation is not presented as disease-specific experimental validation. These annotations never change model scores. The source builder is an optional author-side tool; CI deploys the saved annotation snapshot without calling external annotation APIs.

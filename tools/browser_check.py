@@ -52,12 +52,12 @@ with sync_playwright() as pw:
     passed('20/50/100-row paging reaches the final disease candidate')
     p.locator('#tab-profile').click()
     bins=json.loads(p.locator('#score-chart metadata[data-distribution]').text_content())
-    expected=np.histogram(np.asarray(scores[di,valid],dtype=np.float64),bins=20,range=(0,1))[0]
+    expected=np.histogram(np.asarray(scores[di,valid],dtype=np.float64),bins=np.arange(80,101)/100)[0][::-1]
     assert [b['count'] for b in bins['bins']]==expected.tolist()
-    assert bins['total']==8933 and p.locator('#score-chart svg').get_attribute('data-scale')=='log'
-    p.locator('#histogram-scale').click();assert p.locator('#score-chart svg').get_attribute('data-scale')=='linear'
+    assert bins['total']==int(expected.sum()) and bins['matchingTotal']==8933 and p.locator('#score-chart svg').get_attribute('data-scale')=='linear'
+    p.locator('#histogram-scale').click();assert p.locator('#score-chart svg').get_attribute('data-scale')=='log'
     p.locator('#histogram-scale').click()
-    passed('Histogram counts every source score correctly; log/linear toggle works')
+    passed('Descending histogram counts only source scores ≥ 0.80; log/linear toggle works')
     p.locator('#view-profile').screenshot(path=str(OUT/'disease-distribution-zh.png'))
     for kind in ['svg','png']:
         with p.expect_download() as event:p.locator(f'[data-export-{kind}="score-chart"]').click()
@@ -121,7 +121,7 @@ with sync_playwright() as pw:
     mobile.goto(BASE+'?mode=gene&query=EGFR&lang=zh&view=profile');wait(mobile)
     assert mobile.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     assert mobile.locator('[data-search-mode="gene"]').is_visible()
-    assert mobile.locator('#score-chart .distribution-bin').count()==10
+    assert mobile.locator('#score-chart .distribution-bin').count()==20
     mobile.locator('#view-profile').screenshot(path=str(OUT/'mobile-gene-distribution.png'))
     mobile.locator('#tab-network').click();assert mobile.locator('.network-node').count()==10
     mobile.screenshot(path=str(OUT/'mobile-gene.png'),full_page=True)

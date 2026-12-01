@@ -37,6 +37,7 @@ jobs:
           node --check web/app.js
           node --check web/data-reader.js
           node --check web/visuals.js
+          node --check web/annotations.js
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload website and full result data

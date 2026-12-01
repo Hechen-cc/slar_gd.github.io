@@ -46,6 +46,11 @@ def main():
         reverse_blocks[block['file']]=block
     require(sum(g['candidateCount'] for g in gene_index['genes'])==total,'Reverse record total mismatch')
     require(all(g['fullFile'] in reverse_blocks and g['fullOffset']>0 and g['fullLength']>16 for g in gene_index['genes']),'Invalid gene block references')
+    annotations=json.loads((WEB/'data/annotations.json').read_text(encoding='utf-8'))
+    require(annotations['taxon']==9606,'Annotation species mismatch')
+    require(set(annotations['genes']).issubset(set(catalog['genes'])),'Annotation catalog mismatch')
+    require(all(len(g.get('function','').split())<=25 for g in annotations['genes'].values()),'Function preview exceeds source excerpt limit')
+    require(len(annotations['caseEvidence'])==60 and sum(e['directSupport'] for e in annotations['caseEvidence'].values())==55,'Reviewed evidence counts differ from manuscript records')
     class Paths(HTMLParser):
         def handle_starttag(self,tag,attrs):
             for name,value in attrs:
