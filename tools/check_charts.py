@@ -62,8 +62,11 @@ with sync_playwright() as pw:
     passed('Unreviewed candidate pairs show general gene annotations without fabricated disease support')
     p.goto(BASE+'?mode=gene&query=TP53&lang=en&view=profile',wait_until='networkidle');ready(p)
     p.locator('.leading-point').first.hover();p.wait_for_selector('#candidate-tooltip .annotation-name')
-    assert 'TP53' in tip.inner_text() and 'tumor protein p53' in tip.inner_text() and 'No pair-specific review' in tip.inner_text()
-    passed('Gene-to-disease line shows the fixed gene and the correct candidate disease in English')
+    assert tip.locator('.annotation-title strong').inner_text()=='Skin disease'
+    assert tip.get_attribute('data-candidate-id')=='C0037274' and 'C0037274' in tip.inner_text()
+    assert 'TP53' in tip.locator('.annotation-title span').inner_text() and 'No pair-specific review' in tip.inner_text()
+    assert tip.locator('.annotation-function').count()==0 and 'Chromosomal location' not in tip.inner_text()
+    passed('Gene-to-disease points show the candidate disease as primary content with the query gene as context')
     mobile=browser.new_page(viewport={'width':390,'height':844})
     mobile.on('pageerror',lambda e:errors.append(str(e)))
     mobile.goto(BASE+'?disease=C0007120&lang=zh&view=profile',wait_until='networkidle');ready(mobile)
