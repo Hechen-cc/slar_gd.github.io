@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     passed('Hover shows NCBI gene identity/function plus exact reviewed disease PMID and evidence type')
     p.locator('.leading-point').first.click();p.wait_for_selector('#candidate-biology .annotation-name')
     assert p.locator('#candidate-biology a[href="https://pubmed.ncbi.nlm.nih.gov/42676040/"]').count()==1
-    assert p.locator('#candidate-biology a[href="https://www.ncbi.nlm.nih.gov/gene/7157"]').count()==1
+    assert p.locator('#selected-ncbi[href="https://www.ncbi.nlm.nih.gov/gene/7157"]').count()==1
     p.locator('.leading-point').nth(1).focus();p.wait_for_function("document.querySelector('#candidate-tooltip').textContent.includes('MAP2K1')")
     p.keyboard.press('Escape');assert p.locator('#candidate-tooltip').is_hidden()
     passed('Click retains linked source details; keyboard focus and Escape work')
@@ -57,11 +57,11 @@ with sync_playwright() as pw:
     passed('Exact 0.80, 0.99 and 1.00 boundaries are included correctly; values below 0.80 are excluded')
     p.goto(BASE+'?disease=C0002418&lang=zh&view=profile',wait_until='networkidle');ready(p)
     p.locator('.leading-point').first.hover();p.wait_for_selector('#candidate-tooltip .annotation-name')
-    assert '暂无本站逐项核查条目' in tip.inner_text() and tip.locator('.evidence-status.supported').count()==0
+    assert '本站尚未核查'  in tip.inner_text() and tip.locator('.evidence-status.supported').count()==0
     p.keyboard.press('Escape');p.locator('#view-profile').screenshot(path=str(OUT/'amblyopia-highscores.png'))
     passed('Unreviewed candidate pairs show general gene annotations without fabricated disease support')
     p.goto(BASE+'?mode=gene&query=TP53&lang=en&view=profile',wait_until='networkidle');ready(p)
-    p.locator('.leading-point').first.hover();p.wait_for_selector('#candidate-tooltip .annotation-name')
+    p.locator('.leading-point').first.hover();p.wait_for_selector('#candidate-tooltip .annotation-disease-intro')
     assert tip.locator('.annotation-title strong').inner_text()=='Skin disease'
     assert tip.get_attribute('data-candidate-id')=='C0037274' and 'C0037274' in tip.inner_text()
     assert 'TP53' in tip.locator('.annotation-title span').inner_text() and 'No pair-specific review' in tip.inner_text()

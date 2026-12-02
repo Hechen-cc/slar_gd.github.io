@@ -44,9 +44,9 @@ with sync_playwright() as pw:
     p.locator('.leading-point').first.hover();p.wait_for_function("document.querySelector('#candidate-tooltip').dataset.candidateId==='C0037274'")
     p.locator('#candidate-tooltip').screenshot(path=str(OUT/'skin-disease-tooltip.png'))
     p.locator('.leading-point').nth(4).click();p.wait_for_function("document.querySelector('#candidate-biology').dataset.candidateId==='C0012833'")
-    detail=p.locator('#candidate-biology');assert detail.locator('.annotation-title strong').inner_text()=='Dizziness'
-    assert detail.locator('a[href="https://www.ncbi.nlm.nih.gov/medgen/?term=C0012833"]').count()==1
-    assert 'TP53' in detail.locator('a[href*="pubmed"]').get_attribute('href')
+    detail=p.locator('#candidate-biology');assert p.locator('#selected-gene').inner_text()=='Dizziness'
+    assert p.locator('#selected-ncbi[href="https://www.ncbi.nlm.nih.gov/medgen/?term=C0012833"]').count()==1
+    assert 'TP53' in p.locator('#selected-pubmed').get_attribute('href')
     p.locator('.leading-point').first.click();p.wait_for_function("document.querySelector('#candidate-biology').dataset.candidateId==='C0037274'")
     assert 'Dizziness' not in p.locator('#candidate-biology').inner_text()
     passed('Clicking different diseases replaces the side details and disease-specific source links')

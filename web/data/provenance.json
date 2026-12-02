@@ -30,6 +30,16 @@
     "mappedGenes": 8862,
     "functionalPreviews": 8017,
     "reviewedPairs": 60,
-    "role": "Display-only biological context; never changes model inputs, scores or ranks"
+    "role": "Display-only biological context; never changes model inputs, scores or ranks",
+    "diseaseDefinitions": {
+      "file": "disease-annotations.json",
+      "count": 2306,
+      "sources": [
+        "Disease Ontology (CC0-1.0)",
+        "NCI via NCBI MedGen (CC-BY-4.0)"
+      ],
+      "matching": "Exact disease CUI; descriptive NCI definitions preferred, with unambiguous non-obsolete DOID terms as fallback",
+      "role": "General display-only disease/phenotype context, separate from pair-specific reviewed evidence"
+    }
   }
 }

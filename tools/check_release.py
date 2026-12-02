@@ -51,6 +51,12 @@ def main():
     require(set(annotations['genes']).issubset(set(catalog['genes'])),'Annotation catalog mismatch')
     require(all(len(g.get('function','').split())<=25 for g in annotations['genes'].values()),'Function preview exceeds source excerpt limit')
     require(len(annotations['caseEvidence'])==60 and sum(e['directSupport'] for e in annotations['caseEvidence'].values())==55,'Reviewed evidence counts differ from manuscript records')
+    disease_annotations=json.loads((WEB/'data/disease-annotations.json').read_text(encoding='utf-8'))
+    definitions=disease_annotations['diseases']
+    require(set(definitions).issubset({d['id'] for d in catalog['diseases']}),'Disease definition catalog mismatch')
+    require(all(r['definition'].strip() and r['sourceUrl'].startswith('https://') for r in definitions.values()),'Missing definition or source')
+    require(all(r['source'] in ['Disease Ontology','NCBI MedGen · NCI'] and r['license'] in ['CC0-1.0','CC-BY-4.0'] for r in definitions.values()),'Unexpected definition source')
+    require(definitions['C0037274']['sourceId']=='C0037274' and definitions['C0012833']['sourceId']=='C0012833','Example disease definition mismatch')
     class Paths(HTMLParser):
         def handle_starttag(self,tag,attrs):
             for name,value in attrs:
